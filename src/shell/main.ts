@@ -12,10 +12,13 @@ import { FOCUS_DOING, createHud, focusBlockedReason, focusEffect } from './hud';
 import { watchPointer } from './input';
 import { focusAt } from './look';
 import { startLoop } from './loop';
+import { seasonOf } from '../core/calendar';
+import { createAmbience } from './sound';
 import { createScene, drawScene, pick, shiftLight, updateScene, type Scene } from './scene';
 import { clearSave, loadSave, storeSave } from './storage';
 
 const canvas = document.getElementById('game');
+const ambience = createAmbience();
 const hudRoot = document.getElementById('hud');
 if (!(canvas instanceof HTMLCanvasElement) || !hudRoot) throw new Error('화면 요소를 찾을 수 없습니다.');
 
@@ -54,6 +57,7 @@ const hud = createHud(
       clock = { ...clock, anchorMs: Date.now() };
       commit(createInitialState());
     },
+    onSound: () => ambience.toggle(),
     onSpeed: (speed) => {
       clock = withSpeed(speed, Date.now());
       hud.toast(`배속 ×${speed}`);
@@ -141,6 +145,17 @@ startLoop((dt, time) => {
   updateActors(actors, scene.art.manifest, state.pigs.length, state.focus, dt);
   updateFx(fx, scene.art.manifest, dt);
   drawScene(surface, camera, scale(), scene, actors, fx, state, time);
+
+  // 소리는 화면이 비추는 곳을 따른다: 바닷가에서는 파도가, 모닥불 곁에서는 불이 크게 들린다.
+  const { manifest } = scene.art;
+  const fire = manifest.points.fire;
+  const reach = surface.width / scale() / 2;
+  const season = seasonOf(state.day);
+  ambience.mix({
+    sea: Math.min(1, Math.max(0, (camera.y / manifest.h - 0.35) / 0.4)) * (season === 'midwinter' ? 0.25 : 1),
+    fire: Math.max(0, 1 - Math.hypot(camera.x - fire[0], (camera.y - fire[1]) * 2) / (reach * 1.3)),
+    wind: season === 'midwinter' ? 1 : season === 'earlyWinter' ? 0.6 : 0.2,
+  });
 });
 
 loadArt((done) => hud.loading(done))
@@ -183,6 +198,7 @@ if (dev) {
 
 window.setInterval(advanceClock, 250);
 document.addEventListener('visibilitychange', () => {
+  ambience.pause(document.visibilityState === 'hidden');
   if (document.visibilityState === 'hidden') save();
   else advanceClock();
 });

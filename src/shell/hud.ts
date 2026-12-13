@@ -151,6 +151,8 @@ export interface HudHandlers {
   readonly onRestart: () => void;
   /** 기본 속도에 대한 배속을 바꾼다. */
   readonly onSpeed: (speed: number) => void;
+  /** 배경 소리를 켜거나 끈다. 켜졌는지를 돌려준다. */
+  readonly onSound: () => boolean;
   /** 개발용 기능이다. */
   readonly onSkip: (days: number) => void;
 }
@@ -200,6 +202,10 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
     handlers.onSpeed(speed);
   });
   speedButton.classList.add('hud-speed');
+  const soundButton = button('소리 끔', () => {
+    soundButton.textContent = handlers.onSound() ? '소리 켬' : '소리 끔';
+  });
+  soundButton.classList.add('hud-sound');
 
   const toastBox = element('div', 'hud-toast');
   const bottom = element('div', 'hud-bottom');
@@ -207,7 +213,7 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
   bottom.append(panel);
   const loadingBox = element('div', 'hud-loading', '농장으로 가는 중…');
   const buildTag = element('div', 'hud-build', __BUILD__);
-  root.append(top, speedButton, toastBox, bottom, loadingBox, buildTag);
+  root.append(top, speedButton, soundButton, toastBox, bottom, loadingBox, buildTag);
 
   if (dev) {
     const bar = element('div', 'hud-dev');
