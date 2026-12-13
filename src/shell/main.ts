@@ -13,6 +13,7 @@ import { watchPointer } from './input';
 import { focusAt, sceneSeason } from './look';
 import { startLoop } from './loop';
 import { seasonOf } from '../core/calendar';
+import { keepAwake } from './awake';
 import { createAmbience } from './sound';
 import { createScene, drawScene, pick, shiftLight, updateScene, type Scene } from './scene';
 import { clearSave, loadSave, storeSave } from './storage';
@@ -237,5 +238,6 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', save);
 
+keepAwake();
 advanceClock();
 refresh();
