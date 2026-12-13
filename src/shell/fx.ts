@@ -43,7 +43,23 @@ export interface View {
   readonly y1: number;
 }
 
+/** 앞바다로 들어와서 선착장 앞에 잠시 머물다가 돌아가는 배. */
+export interface Ship {
+  x: number;
+  /** 가는 방향: 1이면 오른쪽(들어오는 길), -1이면 왼쪽(돌아가는 길). */
+  heading: 1 | -1;
+  /** 다음 배가 나타나기까지 남은 시간(초). 배가 떠 있는 동안에는 0이다. */
+  wait: number;
+  /** 선착장 앞에 머무는 남은 시간(초). */
+  moored: number;
+}
+
+/** 배가 지나가는 빠르기(장면의 픽셀/초)와, 화면 밖으로 나가는 여유. */
+const SHIP_SPEED = 34;
+const SHIP_MARGIN = 800;
+
 export interface Fx {
+  readonly ship: Ship;
   readonly rings: Ring[];
   nextRing: number;
   readonly puffs: Puff[];
@@ -81,10 +97,35 @@ export function createFx(manifest: Manifest): Fx {
   for (let i = 0; i < 140; i += 1) {
     flakes.push({ x: Math.random(), y: Math.random(), speed: 0.05 + Math.random() * 0.07, sway: Math.random() * 6.28, size: 1 + Math.random() * 2 });
   }
-  return { rings: [], nextRing: 2, puffs: [], glints, flakes, spawn: 0 };
+  return { ship: { x: -SHIP_MARGIN, heading: 1, wait: 25, moored: 0 }, rings: [], nextRing: 2, puffs: [], glints, flakes, spawn: 0 };
 }
 
 export function updateFx(fx: Fx, manifest: Manifest, dt: number): void {
+  const ship = fx.ship;
+  if (ship.wait > 0) {
+    ship.wait -= dt;
+    if (ship.wait <= 0) {
+      ship.wait = 0;
+      ship.heading = 1;
+      ship.x = -SHIP_MARGIN;
+    }
+  } else if (ship.moored > 0) {
+    ship.moored -= dt;
+    if (ship.moored <= 0) {
+      ship.moored = 0;
+      ship.heading = -1;
+    }
+  } else {
+    // 선착장을 가로지르지 않도록, 그 앞에서 멈췄다가 온 길로 돌아간다.
+    const stop = (manifest.sprites['jetty']?.x ?? manifest.w / 2) - 560;
+    ship.x += ship.heading * SHIP_SPEED * dt;
+    if (ship.heading === 1 && ship.x >= stop) {
+      ship.x = stop;
+      ship.moored = 40 + Math.random() * 40;
+    } else if (ship.x < -SHIP_MARGIN) {
+      ship.wait = 60 + Math.random() * 90;
+    }
+  }
   fx.spawn -= dt;
   if (fx.spawn <= 0) {
     fx.spawn = 0.22;

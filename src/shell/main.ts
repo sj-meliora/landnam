@@ -222,6 +222,9 @@ if (dev) {
         return actors?.man;
       },
       shiftLight,
+      get ship() {
+        return fx?.ship;
+      },
     },
   });
 }

@@ -103,6 +103,33 @@ export function drawScene(
   drawActor(ctx, scene, 'boat', [0, 0]);
   ctx.restore();
 
+  // 앞바다에 들어오는 배. 바다가 어는 한겨울에는 다니지 않는다.
+  const ship = fx.ship;
+  if (ship.wait === 0 && seasonOf(state.day) !== 'midwinter' && manifest.actors['ship_0']) {
+    const at: Point = [ship.x, manifest.h - 110 + Math.sin(time * 0.9) * 4];
+    // 배가 지나간 자리에 남는 물살
+    ctx.save();
+    ctx.strokeStyle = 'rgba(235, 247, 250, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < (ship.moored > 0 ? 0 : 5); i += 1) {
+      const back = at[0] - ship.heading * (200 + i * 90 + ((time * 40) % 90));
+      ctx.globalAlpha = 1 - i / 5;
+      ctx.beginPath();
+      ctx.moveTo(back, at[1] + 6 - i * 3);
+      ctx.lineTo(back - ship.heading * 46, at[1] + 6 - i * 3);
+      ctx.moveTo(back, at[1] + 46 + i * 5);
+      ctx.lineTo(back - ship.heading * 46, at[1] + 46 + i * 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.translate(at[0], at[1]);
+    ctx.rotate(Math.sin(time * 0.7) * 0.012);
+    drawActor(ctx, scene, ship.heading === 1 ? 'ship_0' : 'ship_4', [0, 0]);
+    ctx.restore();
+  }
+
   for (const name of placeSprites(state)) drawSprite(ctx, scene, name);
 
   // 사람과 돼지는 화면의 위쪽(먼 쪽)부터 그려서 서로 가리게 한다.

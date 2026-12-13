@@ -640,6 +640,33 @@ def longship(mb):
     mb.beam((0.2, 0, 4.3), (-4.4, 0, 1.6), 0.012, 'rope', n=3)
 
 
+def sailing_ship(mb):
+    """돛을 올리고 앞바다를 지나가는 롱십. 물에 잠긴 만큼 아래로 내려서 굽는다."""
+    with mb.push((0, 0, -0.22)):
+        hull(mb, 9.0, 0.95, 0.5)
+        mb.cyl((0.2, 0, 0.3), 0.09, 4.6, 'woodD', n=7, r2=0.06)
+        # 바람을 비스듬히 받도록 돛을 틀어서, 옆에서 보아도 줄무늬가 보이게 한다.
+        with mb.push((0.2, 0, 0), rz=-0.95):
+            mb.beam((0, -2.0, 4.5), (0, 2.0, 4.5), 0.06, 'woodL')
+            for i in range(8):  # 바람을 받아서 부푼 줄무늬 돛
+                y = -1.75 + i * 0.5
+                bulge = 0.45 * math.cos(y / 2.0 * math.pi / 2)
+                for j in range(6):
+                    z = 1.75 + j * 0.5
+                    swell = bulge * math.sin((j + 0.5) / 6 * math.pi)
+                    mb.box((0.08 + swell, y, z), (0.05, 0.52, 0.52), 'red' if i % 2 else 'sail')
+        for i in range(8):  # 뱃전의 방패
+            x = -3.0 + i * 0.86
+            for side in (-1, 1):
+                w = 0.95 * (1 - abs(x / 4.5) ** 2.6)
+                mb.cyl((x, side * (w + 0.04), 0.62 + abs(x / 4.5) ** 3 * 0.75), 0.3, 0.05, ['red', 'yellow', 'blue'][i % 3], n=12, rx=math.pi / 2)
+        for i, x in enumerate((-3.4, -2.2, -1.0, 1.4, 2.6)):  # 노잡이들
+            mb.sph((x, 0.25 * (-1) ** i, 0.95), (0.2, 0.24, 0.3), ['tunic', 'trouser', 'leather'][i % 3], n=7, m=5)
+            mb.sph((x + 0.03, 0.25 * (-1) ** i, 1.33), 0.14, 'skin', n=7, m=5)
+        mb.beam((0.2, 0, 4.7), (4.4, 0, 1.6), 0.012, 'rope', n=3)
+        mb.beam((0.2, 0, 4.7), (-4.4, 0, 1.6), 0.012, 'rope', n=3)
+
+
 def drying_rack(mb, fish_level=None):
     """덕장. fish_level이 None이면 틀만, 숫자면 그만큼의 생선만 만든다."""
     rows = [(-0.55, 1.5), (0.0, 1.62), (0.55, 1.5)]
@@ -1274,6 +1301,10 @@ for d in range(8):
 for d in range(8):
     for f, pose in enumerate(('a', 'b', 'sit')):
         bake_actor(f'dog_{d}_{f}', turned(dog, d * math.pi / 4, 1.2, pose), reach=0.6, tall=0.85)
+
+# 앞바다를 지나가는 배 (오른쪽으로 가는 모습과 왼쪽으로 가는 모습)
+for name, angle in (('ship_0', 0.0), ('ship_4', math.pi)):
+    bake_actor(name, turned(sailing_ship, angle, 0.62), reach=3.1, tall=3.3)
 
 # ---------------------------------------------------------------- 게임이 읽는 자리 정보
 def poly(points, dz=0.0):
