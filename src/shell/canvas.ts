@@ -16,7 +16,8 @@ export function watchCanvas(canvas: HTMLCanvasElement, onResize: (surface: Surfa
   if (!ctx) throw new Error('Canvas 2D를 쓸 수 없습니다.');
 
   const resize = (): void => {
-    const dpr = window.devicePixelRatio || 1;
+    // 화소 밀도가 아주 높은 폰에서는 그릴 화소가 너무 많아지므로 상한을 둔다.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     canvas.width = Math.round(width * dpr);

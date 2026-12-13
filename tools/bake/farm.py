@@ -1,7 +1,8 @@
 """바닷가 바이킹 농장을 만들어서 배경과 조각 그림으로 굽는다 (DP-1).
 
 쓰는 법: python farm.py <mode> <season> <out_dir> [scale]
-  mode: preview(작게 한 장), bg(배경 한 장), sprites(상태에 따라 바뀌는 조각 그림과 manifest.json)
+  mode: preview(작게 한 장), bg(배경 한 장), sprites(상태에 따라 바뀌는 조각 그림과 manifest.json),
+        actors(사람과 짐승만 다시 구워서 이미 있는 manifest.json에 더한다)
   season: autumn, winter, spring
 """
 import json
@@ -65,6 +66,9 @@ for name, args in {
     'leafA': (P['leafA'], 0.9, 0.18, 3, 0.4), 'leafB': (P['leafB'], 0.9, 0.18, 3, 0.4), 'leafC': (P['leafC'], 0.9, 0.18, 3, 0.4),
     'bush': ('#4c6b38' if not AUTUMN else '#7a6a34', 0.9, 0.2, 3, 0.4), 'heather': ('#8a5a8c', 0.9, 0.2, 6, 0.3),
     'reed': ('#a39a55', 0.9, 0.15, 6, 0), 'blade': (P['grassB'], 0.9, 0.2, 1.5, 0), 'blade2': (P['dry'], 0.9, 0.2, 1.5, 0),
+    'dog': ('#5d5444', 0.9, 0.2, 12, 0), 'dogD': ('#2e2923', 0.9, 0.1, 12, 0),
+    'hen': ('#b9773a', 0.8, 0.15, 14, 0), 'henL': ('#e3c08a', 0.8, 0.1, 14, 0), 'dress': ('#3f6f6a', 0.9, 0.1, 10, 0),
+    'apron': ('#d8ccae', 0.9, 0.08, 10, 0), 'hairD': ('#6e4424', 0.8, 0.1, 10, 0),
     'snow': ('#eef2f6', 0.75, 0.03, 3, 0.25), 'hay': ('#c9aa55', 0.95, 0.15, 10, 0.5), 'ember': ('#ff8a2a', 0.5, 0, 1, 0),
 }.items():
     material(name, args[0], rough=args[1], vary=args[2], scale=args[3], bump=args[4])
@@ -896,11 +900,72 @@ def person(mb, pose='walk', phase=0.0):
                 if pose == 'field' and s == 1:
                     mb.beam((-0.25, 0, 0.3), (0.5, 0, 0.75), 0.018, 'woodL', n=4)
                     mb.box((0.5, 0.14, 0.75), (0.05, 0.36, 0.02), 'iron', rz=0.5)
-                if pose == 'fishing' and s == 1:
-                    mb.beam((-0.1, 0, 0.4), (1.5, 0, 1.5), 0.012, 'woodL', n=4)
-                    mb.beam((1.5, 0, 1.5), (1.4, 0, 2.9), 0.005, 'rope', n=3)
                 if pose == 'pigs' and s == -1:
                     mb.cyl((0, 0, 0.5), 0.1, 0.18, 'wood', n=8, r2=0.12)
+        if pose == 'fishing':
+            tip = (1.75, 0.1, 1.0 + 0.12 * phase)
+            mb.beam((0.2, 0.2, 0.22), tip, 0.014, 'woodL', n=4)
+            mb.beam(tip, (1.9, 0.1, -1.1), 0.005, 'rope', n=3)
+
+
+def hen(mb, pose):
+    """닭. pose는 걸음 두 가지('a', 'b')와 모이를 쪼는 모습('peck')이다."""
+    mb.sph((0, 0, 0.2), (0.15, 0.1, 0.11), 'hen', n=8, m=6)
+    mb.sph((0.05, 0, 0.17), (0.1, 0.085, 0.08), 'henL', n=7, m=5)
+    mb.cyl((-0.1, 0, 0.22), 0.07, 0.2, 'hen', n=5, r2=0.01, ry=-0.9)
+    head = (0.17, 0, 0.1) if pose == 'peck' else (0.13, 0, 0.36)
+    mb.beam((0.08, 0, 0.24), head, 0.04, 'hen', n=5)
+    mb.sph(head, 0.055, 'hen', n=7, m=5)
+    mb.sph((head[0] - 0.01, 0, head[2] + 0.055), (0.035, 0.012, 0.03), 'red', n=5, m=3, smooth=False)
+    mb.cyl((head[0] + 0.04, 0, head[2] - (0.03 if pose == 'peck' else 0)), 0.018, 0.05, 'yellow', n=4, r2=0.0, ry=math.pi * (0.85 if pose == 'peck' else 0.5))
+    for s, a in ((-1, 0.5 if pose == 'a' else -0.5 if pose == 'b' else 0), (1, -0.5 if pose == 'a' else 0.5 if pose == 'b' else 0)):
+        mb.cyl((0, s * 0.045, 0.12), 0.012, 0.13, 'yellow', n=4, ry=math.pi + a)
+
+
+def dog(mb, pose):
+    """개. pose는 걸음 두 가지('a', 'b')와 앉은 모습('sit')이다."""
+    sit = pose == 'sit'
+    sw = 0.32 if pose == 'a' else -0.32 if pose == 'b' else 0.0
+    if sit:
+        mb.sph((-0.06, 0, 0.26), (0.2, 0.14, 0.2), 'dog', n=9, m=6)
+        mb.sph((0.08, 0, 0.36), (0.14, 0.13, 0.17), 'dog', n=8, m=6)
+        head = (0.17, 0, 0.6)
+        for s in (-1, 1):
+            mb.cyl((0.17, s * 0.07, 0.3), 0.045, 0.3, 'dog', n=6, ry=math.pi)
+            mb.sph((-0.02, s * 0.13, 0.1), (0.13, 0.05, 0.08), 'dogD', n=6, m=4)
+        mb.beam((-0.24, 0, 0.14), (-0.4, 0.08, 0.06), 0.035, 'dog', n=5)
+    else:
+        mb.sph((0, 0, 0.36), (0.3, 0.13, 0.14), 'dog', n=10, m=6)
+        mb.sph((0.18, 0, 0.38), (0.15, 0.125, 0.15), 'dog', n=8, m=6)
+        head = (0.36, 0, 0.52)
+        for i, (dx, dy) in enumerate([(0.2, 0.08), (0.2, -0.08), (-0.2, 0.08), (-0.2, -0.08)]):
+            a = sw * (1 if i in (0, 3) else -1)
+            mb.cyl((dx, dy, 0.3), 0.048, 0.31, 'dog', n=6, ry=math.pi + a)
+        mb.beam((-0.28, 0, 0.42), (-0.36, 0, 0.6), 0.04, 'dog', n=5)
+        mb.sph((-0.33, 0, 0.62), 0.06, 'dog', n=6, m=4)
+    mb.beam((head[0] - 0.12, 0, head[2] - 0.12), head, 0.075, 'dog', n=6)
+    mb.sph(head, (0.12, 0.1, 0.1), 'dog', n=8, m=6)
+    mb.cyl((head[0] + 0.1, 0, head[2] - 0.03), 0.05, 0.12, 'dogD', n=6, r2=0.03, ry=math.pi / 2)
+    for s in (-1, 1):
+        mb.cyl((head[0] - 0.03, s * 0.06, head[2] + 0.07), 0.04, 0.1, 'dogD', n=4, r2=0.0)
+
+
+def wife(mb, pose='walk', phase=0.0):
+    """집안일을 하는 식구. 앞은 +x 방향이다."""
+    sw = math.sin(phase * math.pi) * 0.45 if pose == 'walk' else 0.0
+    mb.cyl((sw * 0.04, 0, 0), 0.27, 0.68, 'dress', n=10, r2=0.15)
+    mb.box((0.13, 0, 0.36), (0.03, 0.2, 0.5), 'apron', ry=-0.18)
+    mb.cyl((0, 0, 0.62), 0.155, 0.36, 'dress', n=8, r2=0.14)
+    mb.sph((0, 0, 0.98), (0.15, 0.18, 0.09), 'dress', n=8, m=4)
+    mb.sph((0.01, 0, 1.16), (0.108, 0.108, 0.125), 'skin', n=9, m=6)
+    mb.sph((-0.03, 0, 1.19), (0.118, 0.122, 0.115), 'hairD', n=9, m=5)
+    mb.beam((-0.1, 0, 1.12), (-0.15, 0, 0.72), 0.035, 'hairD', n=5)
+    for s in (-1, 1):
+        with mb.push((0, s * 0.18, 0.97), ry=math.pi + sw * s * 0.9, rx=s * 0.1):
+            mb.cyl((0, 0, 0), 0.045, 0.4, 'dress', n=6, r2=0.038)
+            mb.sph((0, 0, 0.43), 0.045, 'skin', n=6, m=4)
+            if pose == 'idle' and s == 1:
+                mb.cyl((0, 0, 0.47), 0.09, 0.16, 'wood', n=8, r2=0.11)
 
 
 # ---------------------------------------------------------------- 장면 조립
@@ -1079,7 +1144,7 @@ if MODE in ('preview', 'bg'):
     sys.exit(0)
 
 # ---------------------------------------------------------------- 조각 그림
-assert MODE == 'sprites'
+assert MODE in ('sprites', 'actors')
 DYN = collection('dyn')
 manifest = {'w': W, 'h': H, 'k': W / VIEW_W, 'sprites': {}, 'actors': {}, 'places': {}, 'points': {}}
 for o in STATIC.objects:
@@ -1109,9 +1174,10 @@ def placed(spec_xy, rz, fn, *args):
     return run
 
 
-for k in range(0, 7):
+PLACES = MODE == 'sprites'
+for k in range(0, 7 if PLACES else 0):
     bake_place(f'field_h{k}', lambda mb, k=k: field_crop(mb, k / 6))
-for s in (1, 2, 3):
+for s in ((1, 2, 3) if PLACES else ()):
     bake_place(f'field_s{s}', lambda mb, s=s: field_sown(mb, s))
 
 
@@ -1127,24 +1193,27 @@ def racks(level):
     return run
 
 
-for lv in range(1, 7):
+for lv in range(1, 7 if PLACES else 1):
     bake_place(f'fish_{lv}', racks(lv))
 SACKS_AT = (STORE['x'] - 1.6, STORE['y'] - 1.9)
-for lv in range(1, 7):
+for lv in range(1, 7 if PLACES else 1):
     bake_place(f'sacks_{lv}', placed(SACKS_AT, 0.3, sacks, lv))
 MEAT_AT = (SMOKE['x'] + 2.0, SMOKE['y'] - 1.9)
-for lv in range(1, 5):
+for lv in range(1, 5 if PLACES else 1):
     bake_place(f'meat_{lv}', placed(MEAT_AT, 0.25, meat_rack, lv))
-for lv in range(0, 4):
+for lv in range(0, 4 if PLACES else 0):
     bake_place(f'yard_{lv}', placed((YARD['x'], YARD['y']), -0.4, weapon_rack, lv))
 pc = rect_corners(PEN)
-bake_place('pen_front', lambda mb: fence(mb, [pc[0], pc[1]], rails=(0.25, 0.5, 0.75), post_h=0.95, gap=0.8))
-jetty_obj.hide_render = False
-box = bbox_px(jetty_obj, shadow=(0.3, 0.2))
+if PLACES:
+    bake_place('pen_front', lambda mb: fence(mb, [pc[0], pc[1]], rails=(0.25, 0.5, 0.75), post_h=0.95, gap=0.8))
+if PLACES:
+    jetty_obj.hide_render = False
+    box = bbox_px(jetty_obj, shadow=(0.3, 0.2))
+    terrain.hide_render = True
+    render(os.path.join(OUT, 'jetty.png'), 40, transparent=True, border=box)
+    manifest['sprites']['jetty'] = {'x': box[0], 'y': box[1], 'w': box[2] - box[0], 'h': box[3] - box[1]}
+    jetty_obj.hide_render = True
 terrain.hide_render = True
-render(os.path.join(OUT, 'jetty.png'), 40, transparent=True, border=box)
-manifest['sprites']['jetty'] = {'x': box[0], 'y': box[1], 'w': box[2] - box[0], 'h': box[3] - box[1]}
-jetty_obj.hide_render = True
 
 # 움직이는 것들: 평평한 바닥 위에 세워서 굽고, 발 디딘 자리를 함께 적는다.
 plane = bpy.data.meshes.new('stage')
@@ -1156,13 +1225,18 @@ STAGE_AT = (0.0, 2.0, 0.0)
 k_px = W / VIEW_W
 
 
+ONLY = os.environ.get('BAKE_ONLY')
+
+
 def bake_actor(name, build, reach=1.0, tall=1.4, samples=40):
+    if ONLY and not name.startswith(ONLY):
+        return
     mb = MeshBuilder(1)
     with mb.push(STAGE_AT):
         build(mb)
     o = mb.build(name, DYN)
     ax, ay = project(*STAGE_AT)
-    box = (math.floor(ax - reach * k_px), math.floor(ay - tall * k_px), math.ceil(ax + (reach + 0.7) * k_px), math.ceil(ay + reach * 0.6 * k_px))
+    box = (math.floor(ax - reach * k_px), math.floor(ay - tall * k_px), math.ceil(ax + (reach + tall * 1.15) * k_px), math.ceil(ay + reach * 0.6 * k_px))
     render(os.path.join(OUT, name + '.png'), samples, transparent=True, border=box)
     manifest['actors'][name] = {'w': box[2] - box[0], 'h': box[3] - box[1], 'ax': round(ax - box[0], 1), 'ay': round(ay - box[1], 1)}
     bpy.data.objects.remove(o)
@@ -1187,6 +1261,19 @@ for pose, facing in WORK_FACING.items():
     for f in range(2):
         bake_actor(f'man_{pose}_{f}', turned(person, facing, 1.15, pose, float(f)), reach=1.9 if pose == 'fishing' else 1.0, tall=2.6 if pose == 'fishing' else 1.75)
 bake_actor('boat', lambda mb: hull(mb, 3.4, 0.5, 0.26, n=10), reach=2.0, tall=1.3)
+
+# 닭과 식구
+for d in range(8):
+    for f, pose in enumerate(('a', 'b', 'peck')):
+        bake_actor(f'hen_{d}_{f}', turned(hen, d * math.pi / 4, 1.25, pose), reach=0.42, tall=0.62)
+    for f in range(2):
+        bake_actor(f'wife_walk_{d}_{f}', turned(wife, d * math.pi / 4, 0.86, 'walk', f * 2 - 1), reach=0.6, tall=1.4)
+    bake_actor(f'wife_idle_{d}', turned(wife, d * math.pi / 4, 0.86, 'idle', 0), reach=0.6, tall=1.4)
+
+# 개
+for d in range(8):
+    for f, pose in enumerate(('a', 'b', 'sit')):
+        bake_actor(f'dog_{d}_{f}', turned(dog, d * math.pi / 4, 1.2, pose), reach=0.6, tall=0.85)
 
 # ---------------------------------------------------------------- 게임이 읽는 자리 정보
 def poly(points, dz=0.0):
@@ -1217,7 +1304,15 @@ manifest['points'] = {
     'shore': [project(float(x), float(shore(np.float64(x))) - 0.15, 0.02) for x in np.arange(-16, 16.1, 0.5)],
     'door': ground(DOOR[0], DOOR[1] - 0.6),
     'home': ground(0.5, 3.0),
+    'coop': [ground(x, y) for x, y in ((-2.4, 2.9), (0.1, 2.9), (0.1, 4.7), (-2.4, 4.7))],
+    'rounds': [ground(x, y) for x, y in ((DOOR[0], DOOR[1] - 0.75), (-1.6, 3.6), (0.6, 4.5), (2.8, 5.1), (4.7, 6.9), (2.8, 5.1), (0.6, 4.5))],
 }
+if MODE == 'actors':
+    with open(os.path.join(OUT, 'manifest.json')) as fh:
+        old = json.load(fh)
+    old['actors'].update(manifest['actors'])
+    old['points'] = manifest['points']
+    manifest = old
 with open(os.path.join(OUT, 'manifest.json'), 'w') as fh:
     json.dump(manifest, fh)
 print('manifest written')

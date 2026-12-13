@@ -240,9 +240,15 @@ function roam(herd: Roamer[], quad: readonly Point[], speed: number, pause: numb
   }
 }
 
+/** 걸음은 네 박자다: 한 발을 내딛고, 두 발을 모으고, 다른 발을 내딛고, 다시 모은다. 모은 모습은 서 있는 그림을 쓴다. */
+function walkFrame(who: 'man' | 'wife', dir: number, beat: number): string {
+  const step = Math.floor(beat) % 4;
+  return step % 2 === 1 ? `${who}_idle_${dir}` : `${who}_walk_${dir}_${step / 2}`;
+}
+
 /** 지금 사람을 그릴 그림의 이름. */
 export function manFrame(man: Man): string {
-  if (man.route.length > 0) return `man_walk_${man.dir}_${Math.floor(man.phase * 3.4) % 2}`;
+  if (man.route.length > 0) return walkFrame('man', man.dir, man.phase * 6.8);
   if (man.goal === null) return 'man_idle_6';
   const pose = man.goal;
   const speed = pose === 'sword' ? 2.2 : pose === 'fishing' ? 0.5 : 1.4;
@@ -265,5 +271,5 @@ export function dogFrame(dog: Dog): string {
 }
 
 export function wifeFrame(wife: Walker): string {
-  return wife.moving ? `wife_walk_${wife.dir}_${Math.floor(wife.phase * 3.2) % 2}` : `wife_idle_${wife.dir}`;
+  return wife.moving ? walkFrame('wife', wife.dir, wife.phase * 6.4) : `wife_idle_${wife.dir}`;
 }
