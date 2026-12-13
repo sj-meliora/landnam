@@ -1,15 +1,18 @@
 // 진입점. 코어 상태를 만들고, 시계와 저장, 그리기, 입력을 코어에 연결한다.
 
 import { applyCommand, type Command } from '../core/command';
-import { LAYOUT } from '../core/layout';
 import { createInitialState, type GameState } from '../core/state';
+import { createActors, updateActors, type Actors } from './actors';
+import { loadArt } from './art';
+import { clampCamera, scaleFor, toWorld, type Camera } from './camera';
 import { watchCanvas, type Surface } from './canvas';
 import { MS_PER_DAY, tick, withSpeed, type Clock } from './clock';
+import { createFx, updateFx, type Fx } from './fx';
 import { FOCUS_DOING, createHud, focusBlockedReason, focusEffect } from './hud';
-import { watchTaps } from './input';
-import { fitView, gridToScreen, type View } from './iso';
-import { createLoop } from './loop';
-import { focusAt, pick, render } from './render';
+import { watchPointer } from './input';
+import { focusAt } from './look';
+import { startLoop } from './loop';
+import { createScene, drawScene, pick, updateScene, type Scene } from './scene';
 import { clearSave, loadSave, storeSave } from './storage';
 
 const canvas = document.getElementById('game');
@@ -24,15 +27,23 @@ const saved = loadSave();
 let state: GameState = saved?.state ?? createInitialState();
 let clock: Clock = { anchorMs: saved?.savedAt ?? Date.now(), speed: 1 };
 
-/** 가로 화면에서 땅의 왼쪽 끝과 화면 사이에 남기는 여백. */
-const LEFT_MARGIN = 20;
-
 let surface: Surface | null = null;
-let view: View | null = null;
+let scene: Scene | null = null;
+let actors: Actors | null = null;
+let fx: Fx | null = null;
+let camera: Camera = { x: 0, y: 0 };
+/** 손을 뗀 뒤에 화면이 미끄러지는 속도(CSS 픽셀/초). */
+let glide = { x: 0, y: 0 };
 
-const loop = createLoop(() => {
-  if (surface && view) render(surface, view, state);
-});
+function scale(): number {
+  return surface && scene ? scaleFor(surface, scene.art.manifest) : 1;
+}
+
+function moveCamera(dx: number, dy: number): void {
+  if (!surface || !scene) return;
+  const s = scale();
+  camera = clampCamera({ x: camera.x - dx / s, y: camera.y - dy / s }, surface, scene.art.manifest, s);
+}
 
 const hud = createHud(
   hudRoot,
@@ -56,20 +67,8 @@ const hud = createHud(
   dev,
 );
 
-/** 화면의 크기가 바뀌면 땅의 위치를 다시 정한다. 글자와 선택 창은 장면 위에 겹치므로 자리를 비워 두지 않는다. */
-function layout(): void {
-  if (!surface) return;
-  const fitted = fitView(LAYOUT.cols, LAYOUT.rows, surface.width, surface.height);
-  // 가로 화면에서는 땅을 왼쪽에 붙여서, 오른쪽에 겹치는 선택 창이 장면을 덜 가리게 한다.
-  const left = gridToScreen(fitted, 0, LAYOUT.rows).x;
-  const shift = surface.width > surface.height ? Math.max(0, left - LEFT_MARGIN) : 0;
-  view = { ...fitted, originX: fitted.originX - shift };
-  loop.invalidate();
-}
-
 function refresh(): void {
   hud.update(state);
-  loop.invalidate();
 }
 
 function save(): void {
@@ -103,37 +102,79 @@ function advanceClock(): void {
 
 watchCanvas(canvas, (next) => {
   surface = next;
-  layout();
-  refresh();
+  moveCamera(0, 0);
 });
 
-watchTaps(canvas, (x, y) => {
-  if (!view) return;
-  const place = pick(view, x, y);
-  if (place === null) return;
-  const focus = focusAt(place);
-  if (focus === null) {
-    hud.toast('집 안은 아직 들어갈 수 없다.');
-    return;
-  }
-  const blocked = focusBlockedReason(state, focus);
-  if (blocked) {
-    hud.toast(blocked);
-    return;
-  }
-  hud.toast(`${FOCUS_DOING[focus]} ${focusEffect(state, focus)}`);
-  apply([{ type: 'setFocus', focus }]);
+watchPointer(canvas, {
+  onTap: (x, y) => {
+    if (!surface || !scene) return;
+    const at = toWorld(camera, surface, scale(), x, y);
+    const place = pick(scene, at.x, at.y);
+    if (place === null) return;
+    const focus = focusAt(place);
+    if (focus === null) {
+      hud.toast('집 안은 아직 들어갈 수 없다.');
+      return;
+    }
+    const blocked = focusBlockedReason(state, focus);
+    if (blocked) {
+      hud.toast(blocked);
+      return;
+    }
+    hud.toast(`${FOCUS_DOING[focus]} ${focusEffect(state, focus)}`);
+    apply([{ type: 'setFocus', focus }]);
+  },
+  onDrag: (dx, dy) => moveCamera(dx, dy),
+  onDragEnd: (vx, vy) => {
+    glide = { x: vx, y: vy };
+  },
 });
+
+startLoop((dt, time) => {
+  if (!surface || !scene || !actors || !fx) return;
+  if (glide.x !== 0 || glide.y !== 0) {
+    moveCamera(glide.x * dt, glide.y * dt);
+    const slow = Math.exp(-dt * 4.5);
+    glide = Math.hypot(glide.x, glide.y) < 8 ? { x: 0, y: 0 } : { x: glide.x * slow, y: glide.y * slow };
+  }
+  updateScene(scene, state, dt);
+  updateActors(actors, scene.art.manifest, state.pigs.length, state.focus, dt);
+  updateFx(fx, scene.art.manifest, dt);
+  drawScene(surface, camera, scale(), scene, actors, fx, state, time);
+});
+
+loadArt((done) => hud.loading(done))
+  .then((art) => {
+    scene = createScene(art, state);
+    actors = createActors(art.manifest);
+    fx = createFx(art.manifest);
+    const home = art.manifest.points.home;
+    camera = { x: home[0], y: home[1] };
+    moveCamera(0, 0);
+    hud.loading(null);
+  })
+  .catch((error: unknown) => {
+    hud.toast(error instanceof Error ? error.message : '그림을 불러오지 못했습니다.');
+  });
 
 if (dev) {
-  // 자동 확인 도구가 지금의 상태와 땅의 위치를 읽을 수 있게 한다.
+  // 자동 확인 도구가 지금의 상태와 화면의 위치를 읽을 수 있게 한다.
   Object.assign(window, {
     landnam: {
       get state() {
         return state;
       },
-      get view() {
-        return view;
+      get camera() {
+        return camera;
+      },
+      get scale() {
+        return scale();
+      },
+      get places() {
+        return scene?.art.manifest.places;
+      },
+      get man() {
+        return actors?.man;
       },
     },
   });

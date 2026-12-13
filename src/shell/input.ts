@@ -1,26 +1,70 @@
-// 터치를 받아서 누른 점을 알려 준다. 마우스와 터치를 같은 방식(Pointer Events)으로 받는다.
+// 터치를 받아서 누름과 끌기를 구분해 알려 준다. 마우스와 터치를 같은 방식(Pointer Events)으로 받는다.
 
-/** 손가락이 이만큼(CSS 픽셀) 넘게 움직이면 누른 것으로 보지 않는다. */
+/** 손가락이 이만큼(CSS 픽셀) 넘게 움직이면 누른 것이 아니라 끈 것으로 본다. */
 const TAP_SLOP = 10;
 
-export function watchTaps(canvas: HTMLCanvasElement, onTap: (x: number, y: number) => void): void {
-  let start: { id: number; x: number; y: number } | null = null;
+export interface PointerHandlers {
+  readonly onTap: (x: number, y: number) => void;
+  /** 끄는 동안 움직인 만큼을 알려 준다. */
+  readonly onDrag: (dx: number, dy: number) => void;
+  /** 손을 뗐을 때의 속도(CSS 픽셀/초)를 알려 준다. */
+  readonly onDragEnd: (vx: number, vy: number) => void;
+}
+
+export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandlers): void {
+  let active: { id: number; startX: number; startY: number; x: number; y: number; t: number; dragging: boolean } | null = null;
+  let vx = 0;
+  let vy = 0;
 
   canvas.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary) return;
-    start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+    active = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      t: event.timeStamp,
+      dragging: false,
+    };
+    vx = 0;
+    vy = 0;
+    handlers.onDragEnd(0, 0);
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (!active || active.id !== event.pointerId) return;
+    const dx = event.clientX - active.x;
+    const dy = event.clientY - active.y;
+    if (!active.dragging) {
+      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <= TAP_SLOP) return;
+      active.dragging = true;
+    }
+    const dt = Math.max(1, event.timeStamp - active.t) / 1000;
+    // 속도는 조금씩 섞어서 마지막 한 번의 떨림에 흔들리지 않게 한다.
+    vx = vx * 0.6 + (dx / dt) * 0.4;
+    vy = vy * 0.6 + (dy / dt) * 0.4;
+    active.x = event.clientX;
+    active.y = event.clientY;
+    active.t = event.timeStamp;
+    handlers.onDrag(dx, dy);
   });
 
   canvas.addEventListener('pointerup', (event) => {
-    if (!start || start.id !== event.pointerId) return;
-    const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
-    start = null;
-    if (moved > TAP_SLOP) return;
+    if (!active || active.id !== event.pointerId) return;
+    const wasDragging = active.dragging;
+    const idle = event.timeStamp - active.t > 80;
+    active = null;
+    if (wasDragging) {
+      handlers.onDragEnd(idle ? 0 : vx, idle ? 0 : vy);
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
-    onTap(event.clientX - rect.left, event.clientY - rect.top);
+    handlers.onTap(event.clientX - rect.left, event.clientY - rect.top);
   });
 
   canvas.addEventListener('pointercancel', () => {
-    start = null;
+    active = null;
   });
 }

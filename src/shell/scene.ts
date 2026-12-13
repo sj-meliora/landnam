@@ -1,0 +1,154 @@
+// 구운 그림으로 장면을 조립해서 그리고, 누른 점이 어느 곳인지 찾는다.
+
+import { seasonOf } from '../core/calendar';
+import type { Focus, GameState } from '../core/state';
+import { manFrame, penPoint, pigFrame, type Actors } from './actors';
+import type { Art, Place, Point, SceneSeason } from './art';
+import { toScreen, type Camera, type Viewport } from './camera';
+import type { Surface } from './canvas';
+import { drawAir, drawWater, drawWeather, type Fx } from './fx';
+import { contains, convexHull } from './geometry';
+import { FOCUS_PLACE, pigScale, placeSprites, sceneSeason } from './look';
+
+/** 겹친 곳에서는 앞에 적힌 곳을 먼저 고른다. */
+const PICK_ORDER: readonly Place[] = ['yard', 'pigsty', 'rack', 'field', 'house'];
+
+const PLACE_LABEL: Record<Place, string> = { house: '집', field: '밭', rack: '덕장', pigsty: '돼지우리', yard: '수련장' };
+
+export interface Scene {
+  readonly art: Art;
+  readonly hulls: Record<Place, Point[]>;
+  /** 계절이 바뀔 때 앞 계절의 배경을 서서히 걷어 낸다. */
+  season: SceneSeason;
+  previous: SceneSeason | null;
+  fade: number;
+}
+
+export function createScene(art: Art, state: GameState): Scene {
+  const hulls = {} as Record<Place, Point[]>;
+  for (const place of PICK_ORDER) hulls[place] = convexHull(art.manifest.places[place].poly);
+  return { art, hulls, season: sceneSeason(state.day), previous: null, fade: 1 };
+}
+
+/** 장면의 점 (x, y)에 있는 곳을 찾는다. 선착장과 그 앞의 배를 눌러도 덕장(낚시)이다. */
+export function pick(scene: Scene, x: number, y: number): Place | null {
+  for (const place of PICK_ORDER) if (contains(scene.hulls[place], x, y)) return place;
+  const jetty = scene.art.manifest.sprites['jetty'];
+  if (jetty && x >= jetty.x - 60 && x <= jetty.x + jetty.w + 260 && y >= jetty.y && y <= jetty.y + jetty.h) return 'rack';
+  return null;
+}
+
+export function updateScene(scene: Scene, state: GameState, dt: number): void {
+  const season = sceneSeason(state.day);
+  if (season !== scene.season) {
+    scene.previous = scene.season;
+    scene.season = season;
+    scene.fade = 0;
+  }
+  if (scene.fade < 1) {
+    scene.fade = Math.min(1, scene.fade + dt / 3);
+    if (scene.fade === 1) scene.previous = null;
+  }
+}
+
+function drawSprite(ctx: CanvasRenderingContext2D, scene: Scene, name: string): void {
+  const rect = scene.art.manifest.sprites[name];
+  const image = scene.art.images.get(name);
+  if (rect && image) ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+}
+
+function drawActor(ctx: CanvasRenderingContext2D, scene: Scene, name: string, at: Point, scale = 1): void {
+  const frame = scene.art.manifest.actors[name];
+  const image = scene.art.images.get(name);
+  if (!frame || !image) return;
+  ctx.drawImage(image, at[0] - frame.ax * scale, at[1] - frame.ay * scale, frame.w * scale, frame.h * scale);
+}
+
+export function drawScene(
+  surface: Surface,
+  camera: Camera,
+  scale: number,
+  scene: Scene,
+  actors: Actors,
+  fx: Fx,
+  state: GameState,
+  time: number,
+): void {
+  const { ctx, width, height } = surface;
+  const { manifest } = scene.art;
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-camera.x, -camera.y);
+
+  // 배경은 화면에 보이는 부분만 그린다.
+  const x0 = Math.max(0, Math.floor(camera.x - width / scale / 2));
+  const y0 = Math.max(0, Math.floor(camera.y - height / scale / 2));
+  const w = Math.min(manifest.w - x0, Math.ceil(width / scale) + 2);
+  const h = Math.min(manifest.h - y0, Math.ceil(height / scale) + 2);
+  if (scene.previous) ctx.drawImage(scene.art.backgrounds[scene.previous], x0, y0, w, h, x0, y0, w, h);
+  ctx.globalAlpha = scene.previous ? scene.fade : 1;
+  ctx.drawImage(scene.art.backgrounds[scene.season], x0, y0, w, h, x0, y0, w, h);
+  ctx.globalAlpha = 1;
+
+  drawWater(ctx, fx, manifest, time, scene.season);
+  drawSprite(ctx, scene, 'jetty');
+  const boat = manifest.points.boat;
+  const bob = Math.sin(time * 1.1) * 3;
+  ctx.save();
+  ctx.translate(boat[0], boat[1] + bob);
+  ctx.rotate(Math.sin(time * 0.8) * 0.025);
+  drawActor(ctx, scene, 'boat', [0, 0]);
+  ctx.restore();
+
+  for (const name of placeSprites(state)) drawSprite(ctx, scene, name);
+
+  // 사람과 돼지는 화면의 위쪽(먼 쪽)부터 그려서 서로 가리게 한다.
+  const drawn: { y: number; draw: () => void }[] = actors.pigs.map((pig, index) => {
+    const at = penPoint(manifest.points.pen, pig.u, pig.v);
+    const size = pigScale(state.pigs[index]?.meat ?? 30);
+    return { y: at[1], draw: () => drawActor(ctx, scene, pigFrame(pig), at, size) };
+  });
+  const man = actors.man;
+  const working = man.route.length === 0 && man.goal !== null;
+  const lift = working ? Math.abs(Math.sin(time * 3)) * 1.5 : 0;
+  const inPen = man.goal === 'pigs' && man.route.length === 0;
+  const manDraw = { y: man.pos[1], draw: () => drawActor(ctx, scene, manFrame(man), [man.pos[0], man.pos[1] - lift]) };
+  if (inPen) drawn.push(manDraw);
+  drawn.sort((a, b) => a.y - b.y);
+  for (const item of drawn) item.draw();
+  drawSprite(ctx, scene, 'pen_front');
+  if (!inPen) manDraw.draw();
+
+  drawAir(ctx, fx, manifest, time);
+  ctx.restore();
+
+  drawWeather(ctx, fx, width, height, scene.season, seasonOf(state.day) === 'midwinter');
+  drawLabels(surface, camera, scale, scene, state.focus);
+}
+
+/** 누를 수 있는 곳의 이름표. 화면의 좌표로 그려서 크기가 늘 같다. */
+function drawLabels(surface: Surface, camera: Camera, scale: number, scene: Scene, focus: Focus | null): void {
+  const { ctx, width, height } = surface;
+  const view: Viewport = { width, height };
+  ctx.save();
+  ctx.font = '600 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const place of PICK_ORDER) {
+    if (place === 'house') continue;
+    const at = scene.art.manifest.places[place].label;
+    const p = toScreen(camera, view, scale, at[0], at[1]);
+    if (p.x < -40 || p.x > width + 40 || p.y < -20 || p.y > height + 20) continue;
+    const active = focus !== null && FOCUS_PLACE[focus] === place;
+    const text = PLACE_LABEL[place];
+    const w = ctx.measureText(text).width + 18;
+    ctx.fillStyle = active ? 'rgba(255, 226, 150, 0.95)' : 'rgba(24, 20, 14, 0.62)';
+    ctx.beginPath();
+    ctx.roundRect(p.x - w / 2, p.y - 11, w, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = active ? '#2a1e10' : '#f3ead6';
+    ctx.fillText(text, p.x, p.y + 0.5);
+  }
+  ctx.restore();
+}
