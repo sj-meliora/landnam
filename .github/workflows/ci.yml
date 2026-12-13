@@ -36,7 +36,7 @@ jobs:
         with:
           path: dist
 
-  # 폰에 설치하는 앱 파일을 만들어서 릴리스에 올린다 (DP-8).
+  # 폰에 설치하는 앱 파일을 만들어서 릴리스에 올린다 (DP-9).
   # 병합하기 전의 작업 브랜치도 폰에서 해 볼 수 있게, PR에 푸시할 때마다 올린다.
   app:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository

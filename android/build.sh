@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 웹 빌드(dist)를 안드로이드 앱 파일(APK)로 포장한다 (DP-8).
+# 웹 빌드(dist)를 안드로이드 앱 파일(APK)로 포장한다 (DP-9).
 # Gradle 없이 안드로이드 SDK의 도구만 쓴다. 쓰는 법: android/build.sh <판 번호> <판 이름> <결과 파일>
 # 먼저 `npm run build`로 dist를 만들어 두어야 한다. ANDROID_HOME이 SDK를 가리켜야 한다.
 set -euo pipefail

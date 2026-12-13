@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 웹으로 만든 게임을 담아서 폰에 설치하는 껍데기 (DP-8). 인터넷 권한이 없으므로 밖으로 나가는 통신은 없다. -->
+<!-- 웹으로 만든 게임을 담아서 폰에 설치하는 껍데기 (DP-9). 인터넷 권한이 없으므로 밖으로 나가는 통신은 없다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.sjmeliora.landnam">
     <application
         android:label="Landnám"
