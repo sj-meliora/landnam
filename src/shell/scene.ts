@@ -2,7 +2,7 @@
 
 import { seasonOf } from '../core/calendar';
 import type { Focus, GameState } from '../core/state';
-import { manFrame, penPoint, pigFrame, type Actors } from './actors';
+import { henFrame, manFrame, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
 import type { Art, Place, Point, SceneSeason } from './art';
 import { toScreen, type Camera, type Viewport } from './camera';
 import type { Surface } from './canvas';
@@ -118,7 +118,20 @@ export function drawScene(
   drawn.sort((a, b) => a.y - b.y);
   for (const item of drawn) item.draw();
   drawSprite(ctx, scene, 'pen_front');
-  if (!inPen) manDraw.draw();
+
+  // 우리 밖을 다니는 사람과 닭도 먼 쪽부터 그린다.
+  const outside: { y: number; draw: () => void }[] = inPen ? [] : [manDraw];
+  const coop = manifest.points.coop;
+  if (coop) {
+    for (const hen of actors.hens) {
+      const at = penPoint(coop, hen.u, hen.v);
+      outside.push({ y: at[1], draw: () => drawActor(ctx, scene, henFrame(hen), at) });
+    }
+  }
+  const wife = actors.wife;
+  if (manifest.points.rounds) outside.push({ y: wife.pos[1], draw: () => drawActor(ctx, scene, wifeFrame(wife), wife.pos) });
+  outside.sort((a, b) => a.y - b.y);
+  for (const item of outside) item.draw();
 
   drawAir(ctx, fx, manifest, time);
   ctx.restore();

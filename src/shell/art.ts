@@ -42,6 +42,10 @@ export interface Manifest {
     readonly shore: readonly Point[];
     readonly door: Point;
     readonly home: Point;
+    /** 닭이 돌아다니는 터의 네 귀퉁이. */
+    readonly coop?: readonly Point[];
+    /** 식구가 집안일을 하며 도는 길. */
+    readonly rounds?: readonly Point[];
   };
 }
 
