@@ -57,10 +57,13 @@ export function updateScene(scene: Scene, state: GameState, dt: number): void {
       loadBackground(season)
         .then((image) => {
           backgrounds[season] = image;
-        })
-        .catch(() => undefined)
-        .finally(() => {
           scene.loading = null;
+        })
+        .catch(() => {
+          // 통신이 끊겼으면 잠시 뒤에 다시 시도한다.
+          window.setTimeout(() => {
+            scene.loading = null;
+          }, 5000);
         });
     }
   }

@@ -25,6 +25,8 @@ export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandler
     return { spread: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   };
   const lift = (event: PointerEvent): void => {
+    // 두 손가락 조작이 끝났으면 끌기도 끝난 것으로 알린다.
+    if (touches.size === 2 && touches.has(event.pointerId)) handlers.onDragEnd(0, 0);
     touches.delete(event.pointerId);
   };
   canvas.addEventListener('pointerup', lift);
@@ -97,6 +99,7 @@ export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandler
   });
 
   canvas.addEventListener('pointercancel', () => {
+    if (active) handlers.onDragEnd(0, 0);
     active = null;
   });
 }
