@@ -2,8 +2,12 @@ package io.github.sjmeliora.landnam;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -24,6 +28,9 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     /** 웹 빌드의 기준 경로(vite.config.ts의 base)와 같아야 한다. */
     private static final String BASE = "/landnam/";
+
+    /** 문제가 생겼을 때 `adb logcat -s landnam`으로 본다. */
+    private static final String TAG = "landnam";
 
     private static final Map<String, String> MIME = new HashMap<>();
 
@@ -74,8 +81,26 @@ public class MainActivity extends Activity {
                             mime != null && (mime.startsWith("text/") || mime.endsWith("json")) ? "utf-8" : null,
                             getAssets().open("www/" + file));
                 } catch (IOException e) {
+                    Log.w(TAG, "앱 안에 없는 파일: " + file);
                     return notFound();
                 }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                Log.w(TAG, "불러오지 못함: " + request.getUrl() + " (" + error.getDescription() + ")");
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                Log.i(TAG, "페이지를 불러옴: " + url + " / " + view.getSettings().getUserAgentString());
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                Log.i(TAG, message.messageLevel() + " " + message.message() + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
+                return true;
             }
         });
         setContentView(web);

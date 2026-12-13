@@ -88,7 +88,7 @@ jobs:
             adb install landnam.apk
             adb shell am start -W -n io.github.sjmeliora.landnam/.MainActivity
             sleep 30
-            adb logcat -d | grep -i "chromium\|landnam\|AndroidRuntime" | tail -60
+            adb logcat -d -s landnam:V AndroidRuntime:E | tail -60
             adb exec-out screencap -p > s.png
             convert s.png -resize 800x -quality 55 s.jpg
             echo SHOT_BEGIN; base64 -w0 s.jpg; echo; echo SHOT_END
