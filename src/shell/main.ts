@@ -167,6 +167,7 @@ loadArt((done) => hud.loading(done))
     camera = { x: home[0], y: home[1] };
     moveCamera(0, 0);
     hud.loading(null);
+    hud.toast('화면을 끌어서 농장을 둘러볼 수 있다.');
   })
   .catch((error: unknown) => {
     hud.toast(error instanceof Error ? error.message : '그림을 불러오지 못했습니다.');
