@@ -2,6 +2,7 @@
 // 코어는 시계를 모른다. 며칠을 진행할지는 껍데기가 정해서 알려 준다.
 
 import { SEASON_DAY, seasonOf } from './calendar';
+import { gainArmsExperience } from './arms';
 import { RULES } from './rules';
 import { canFocus, type Decision, type GameState } from './state';
 
@@ -19,7 +20,7 @@ export function advance(state: GameState, days: number): GameState {
 
 function step(state: GameState): GameState {
   const worked = work(state);
-  const fed = eat(worked);
+  const fed = body(eat(worked));
   const day = state.day + 1;
   const next: GameState = { ...fed, day };
 
@@ -66,7 +67,8 @@ function work(state: GameState): GameState {
       return { ...state, pigCareDays: state.pigCareDays + 1 };
     }
     case 'sword':
-      return { ...state, skill: state.skill + RULES.skillPerDay };
+      // 검술 연습의 결과는 그날 먹었는지에 달려 있으므로 body에서 계산한다.
+      return state;
   }
 }
 
@@ -85,10 +87,37 @@ function eat(state: GameState): GameState {
     ...state,
     food: 0,
     pigs,
-    skill: Math.max(0, state.skill - RULES.hungrySkillLossPerDay),
     hungry: true,
     hungryDays: state.hungryDays + 1,
   };
+}
+
+/**
+ * 하루 동안 몸에 일어나는 일. 굶주리면 쇠약해지고, 먹고 검술을 연습하면 날이 선다.
+ * 굶주림은 몸 상태만 깎는다. 익힌 무술은 줄지 않는다.
+ */
+function body(state: GameState): GameState {
+  const { min, max, hungryLossPerDay, practiceGainPerDay, sharpDecayPerDay, weakRecoveryPerDay } =
+    RULES.condition;
+  const { condition } = state;
+
+  if (state.hungry) {
+    // 굶주린 날의 연습은 몸에 남지 않는다.
+    return { ...state, condition: Math.max(min, condition - hungryLossPerDay) };
+  }
+  if (state.focus === 'sword') {
+    return {
+      ...state,
+      armsExperience: gainArmsExperience(state.armsExperience, 'solo', RULES.arms.soloPerDay),
+      condition: Math.min(max, condition + practiceGainPerDay),
+    };
+  }
+  // 쉬는 동안에는 서서히 가운데로 돌아온다.
+  const rested =
+    condition > 0
+      ? Math.max(0, condition - sharpDecayPerDay)
+      : Math.min(0, condition + weakRecoveryPerDay);
+  return rested === condition ? state : { ...state, condition: rested };
 }
 
 /** 돼지는 첫서리부터 파종까지 먹이가 든다. 그 밖의 철에는 스스로 먹는다. */

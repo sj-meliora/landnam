@@ -70,7 +70,10 @@ export interface GameState {
   readonly pigs: readonly Pig[];
   /** 첫서리 뒤에 돼지를 돌본 날수. 레이드에서 돌아온 뒤의 새끼 수를 정한다. */
   readonly pigCareDays: number;
-  readonly skill: number;
+  /** 무술의 경험. 등급은 armsRankOf로 구한다. 줄어들지 않는다. */
+  readonly armsExperience: number;
+  /** 몸 상태. 음수는 쇠약이고 양수는 날이 선 상태다. 일시적이다. */
+  readonly condition: number;
   /** 지금 굶주리고 있는지 여부. 식량이 떨어졌다는 알림은 굶주림이 시작될 때 한 번만 낸다. */
   readonly hungry: boolean;
   /** 굶주린 채 보낸 날수의 합. */
@@ -93,7 +96,8 @@ export function createInitialState(): GameState {
     sownDays: 0,
     pigs: Array.from({ length: RULES.start.pigs }, () => ({ meat: RULES.start.pigMeat })),
     pigCareDays: 0,
-    skill: 0,
+    armsExperience: 0,
+    condition: 0,
     hungry: false,
     hungryDays: 0,
   };

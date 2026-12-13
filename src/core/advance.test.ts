@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advance } from './advance';
+import { armsRankOf } from './arms';
 import { SEASON_DAY } from './calendar';
 import { RULES } from './rules';
 import { createInitialState, type Focus, type GameState } from './state';
@@ -59,8 +60,10 @@ describe('포커스', () => {
     expect(state.pigs).toEqual(createInitialState().pigs);
   });
 
-  it('검술 연습은 무술을 늘린다', () => {
-    expect(advance(withFocus('sword'), 9).skill).toBe(9 * RULES.skillPerDay);
+  it('검술 연습은 무술의 경험과 몸 상태를 올린다', () => {
+    const state = advance(withFocus('sword'), 9);
+    expect(state.armsExperience).toBe(9);
+    expect(state.condition).toBe(9);
   });
 });
 
@@ -136,12 +139,55 @@ describe('멈추는 지점', () => {
   });
 });
 
-describe('굶주림', () => {
-  it('굶주린 날에는 무술이 줄고, 굶주린 날수가 는다', () => {
-    const hungry = advance(withFocus('pigs', { food: 0, skill: 10, day: SEASON_DAY.firstFrost }), 1);
-    expect(hungry.skill).toBe(10 - RULES.hungrySkillLossPerDay);
+describe('무술과 몸 상태', () => {
+  it('혼자 하는 단련으로는 비그르까지만 오른다', () => {
+    let state = withFocus('sword', { food: 5000 });
+    while (state.pending?.kind !== 'muster') state = advance({ ...state, pending: null }, 500);
+    expect(state.armsExperience).toBe(RULES.arms.threshold.vigr);
+    expect(armsRankOf(state.armsExperience)).toBe('vigr');
+  });
+
+  it('이미 한계를 넘은 경험은 혼자 단련해도 그대로다', () => {
+    const state = advance(withFocus('sword', { armsExperience: 500 }), 10);
+    expect(state.armsExperience).toBe(500);
+  });
+
+  it('몸 상태는 상한을 넘지 않는다', () => {
+    const state = advance(withFocus('sword'), 50);
+    expect(state.condition).toBe(RULES.condition.max);
+  });
+
+  it('연습을 쉬면 날이 서서히 무뎌져서 가운데로 돌아온다', () => {
+    const state = advance(withFocus('fishing', { condition: 10 }), 8);
+    expect(state.condition).toBe(10 - 8 * RULES.condition.sharpDecayPerDay);
+    expect(advance(withFocus('fishing', { condition: 1 }), 30).condition).toBe(0);
+  });
+
+  it('굶주리면 쇠약해지지만 익힌 무술은 줄지 않는다', () => {
+    const hungry = advance(withFocus('sword', { food: 0, armsExperience: 40, condition: 5 }), 1);
+    expect(hungry.condition).toBe(5 - RULES.condition.hungryLossPerDay);
+    expect(hungry.armsExperience).toBe(40);
     expect(hungry.hungryDays).toBe(1);
   });
+
+  it('굶주린 날의 검술 연습은 경험으로 치지 않는다', () => {
+    const stopped = advance(withFocus('sword', { food: 0 }), 1);
+    const state = advance({ ...stopped, pending: null }, 5);
+    expect(state.armsExperience).toBe(0);
+    expect(state.condition).toBe(-6 * RULES.condition.hungryLossPerDay);
+  });
+
+  it('쇠약은 하한을 넘지 않고, 제대로 먹으면 회복한다', () => {
+    const stopped = advance(withFocus('sword', { food: 0 }), 1);
+    const weak = advance({ ...stopped, pending: null }, 100);
+    expect(weak.condition).toBe(RULES.condition.min);
+
+    const recovering = advance({ ...weak, pending: null, food: 1000, focus: 'fishing' }, 10);
+    expect(recovering.condition).toBe(RULES.condition.min + 10 * RULES.condition.weakRecoveryPerDay);
+  });
+});
+
+describe('굶주림', () => {
 
   it('먹이를 못 받은 돼지는 하한까지 여윈다', () => {
     const base = withFocus('pigs', {

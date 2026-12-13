@@ -45,7 +45,8 @@ function isGameState(value: unknown): value is GameState {
     'standingCrop',
     'sownDays',
     'pigCareDays',
-    'skill',
+    'armsExperience',
+    'condition',
     'hungryDays',
   ];
   if (!numbers.every((key) => Number.isFinite(value[key]))) return false;
