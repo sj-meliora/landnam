@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Manifest, Point } from './art';
-import { createActors, directionOf, manFrame, penPoint, stepToward, updateActors } from './actors';
+import { createActors, detourAround, directionOf, dogFrame, dogSpot, manFrame, penPoint, stepToward, updateActors } from './actors';
 
 const place = (stand: Point) => ({ poly: [], label: stand, stand });
 const manifest = {
@@ -67,5 +67,35 @@ describe('penPoint', () => {
   it('우리의 네 귀퉁이를 잇는다', () => {
     expect(penPoint(manifest.points.pen, 0, 0)).toEqual([0, 100]);
     expect(penPoint(manifest.points.pen, 1, 1)).toEqual([220, 0]);
+  });
+});
+
+describe('개', () => {
+  it('주인이 일하러 가면 따라가서 곁에 앉는다', () => {
+    const actors = createActors(manifest);
+    for (let i = 0; i < 1200; i += 1) updateActors(actors, manifest, 0, 'field', 0.05);
+    expect(actors.man.route).toEqual([]);
+    expect(actors.dog.pos).toEqual(dogSpot(manifest, actors.man.pos, 'field'));
+    expect(dogFrame(actors.dog)).toMatch(/^dog_\d_2$/);
+  });
+
+  it('돼지우리에는 따라 들어가지 않고 모닥불 곁에서 기다린다', () => {
+    const actors = createActors(manifest);
+    for (let i = 0; i < 1200; i += 1) updateActors(actors, manifest, 0, 'pigs', 0.05);
+    expect(actors.dog.pos).toEqual([90, 35]);
+  });
+});
+
+describe('detourAround', () => {
+  it('막힌 곳을 지나는 길이면 옆으로 비켜 갈 자리를 준다', () => {
+    const detour = detourAround([0, 0], [200, 0], [100, 5], 40);
+    expect(detour).not.toBeNull();
+    expect(detour![0]).toBeCloseTo(100);
+    expect(detour![1]).toBeLessThan(-20);
+  });
+
+  it('막힌 곳에서 먼 길이면 그대로 간다', () => {
+    expect(detourAround([0, 0], [200, 0], [100, 60], 40)).toBeNull();
+    expect(detourAround([0, 0], [200, 0], [300, 0], 40)).toBeNull();
   });
 });

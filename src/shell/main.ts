@@ -12,7 +12,7 @@ import { FOCUS_DOING, createHud, focusBlockedReason, focusEffect } from './hud';
 import { watchPointer } from './input';
 import { focusAt } from './look';
 import { startLoop } from './loop';
-import { createScene, drawScene, pick, updateScene, type Scene } from './scene';
+import { createScene, drawScene, pick, shiftLight, updateScene, type Scene } from './scene';
 import { clearSave, loadSave, storeSave } from './storage';
 
 const canvas = document.getElementById('game');
@@ -176,6 +176,7 @@ if (dev) {
       get man() {
         return actors?.man;
       },
+      shiftLight,
     },
   });
 }

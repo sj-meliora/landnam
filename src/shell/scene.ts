@@ -2,12 +2,13 @@
 
 import { seasonOf } from '../core/calendar';
 import type { Focus, GameState } from '../core/state';
-import { henFrame, manFrame, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
+import { dogFrame, henFrame, manFrame, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
 import type { Art, Place, Point, SceneSeason } from './art';
 import { toScreen, type Camera, type Viewport } from './camera';
 import type { Surface } from './canvas';
 import { drawAir, drawWater, drawWeather, type Fx } from './fx';
 import { contains, convexHull } from './geometry';
+import { lightAt } from './light';
 import { FOCUS_PLACE, pigScale, placeSprites, sceneSeason } from './look';
 
 /** 겹친 곳에서는 앞에 적힌 곳을 먼저 고른다. */
@@ -130,14 +131,64 @@ export function drawScene(
   }
   const wife = actors.wife;
   if (manifest.points.rounds) outside.push({ y: wife.pos[1], draw: () => drawActor(ctx, scene, wifeFrame(wife), wife.pos) });
+  const dog = actors.dog;
+  if (manifest.actors['dog_0_0']) outside.push({ y: dog.pos[1], draw: () => drawActor(ctx, scene, dogFrame(dog), dog.pos) });
   outside.sort((a, b) => a.y - b.y);
   for (const item of outside) item.draw();
 
   drawAir(ctx, fx, manifest, time);
+  drawLight(ctx, scene, time + lightShift, x0, y0, w, h, time);
   ctx.restore();
 
   drawWeather(ctx, fx, width, height, scene.season, seasonOf(state.day) === 'midwinter');
   drawLabels(surface, camera, scale, scene, state.focus);
+}
+
+/** 자동 확인 도구가 하늘빛의 때를 옮길 수 있게 한다. */
+let lightShift = 0;
+export function shiftLight(seconds: number): void {
+  lightShift = seconds;
+}
+
+/** 하늘빛을 장면에 입히고, 어두울 때에는 모닥불과 문간의 불빛을 밝힌다. */
+function drawLight(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  lightTime: number,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  time: number,
+): void {
+  const light = lightAt(lightTime);
+  if (light.night <= 0.001 && light.r > 254) return;
+  const { fire, door, smoke } = scene.art.manifest.points;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = `rgb(${light.r | 0}, ${light.g | 0}, ${light.b | 0})`;
+  ctx.fillRect(x0, y0, w, h);
+  ctx.globalCompositeOperation = 'lighter';
+  const flicker = 0.85 + Math.sin(time * 9) * 0.08 + Math.sin(time * 21.3) * 0.06;
+  const lamps: readonly (readonly [number, number, number, number])[] = [
+    [fire[0], fire[1] - 10, 420 * flicker, 0.55],
+    [door[0], door[1] - 50, 230, 0.4],
+    ...smoke.slice(1).map((p) => [p[0] - 40, p[1] + 150, 160, 0.22] as const),
+  ];
+  for (const [x, y, radius, strength] of lamps) {
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, `rgba(255, 176, 84, ${strength * light.night})`);
+    glow.addColorStop(0.45, `rgba(255, 140, 50, ${strength * 0.35 * light.night})`);
+    glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.6);
+    ctx.translate(-x, -y);
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** 누를 수 있는 곳의 이름표. 화면의 좌표로 그려서 크기가 늘 같다. */

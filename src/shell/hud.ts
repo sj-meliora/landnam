@@ -206,7 +206,8 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
   const panel = element('div', 'hud-panel');
   bottom.append(panel);
   const loadingBox = element('div', 'hud-loading', '농장으로 가는 중…');
-  root.append(top, speedButton, toastBox, bottom, loadingBox);
+  const buildTag = element('div', 'hud-build', __BUILD__);
+  root.append(top, speedButton, toastBox, bottom, loadingBox, buildTag);
 
   if (dev) {
     const bar = element('div', 'hud-dev');

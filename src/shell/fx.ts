@@ -1,4 +1,4 @@
-// 장면에 생기를 주는 효과: 연기, 모닥불, 물결, 구름 그림자, 갈매기, 눈과 낙엽.
+// 장면에 생기를 주는 효과: 연기, 모닥불, 물결, 물고기가 만든 파문, 구름 그림자, 갈매기, 눈과 낙엽과 꽃잎.
 // 지켜보는 재미를 위한 것이고, 게임의 계산과는 무관하다.
 
 import type { Manifest, Point, SceneSeason } from './art';
@@ -28,12 +28,23 @@ interface Flake {
   readonly size: number;
 }
 
+/** 물고기가 수면을 건드려서 퍼지는 파문. */
+interface Ring {
+  x: number;
+  y: number;
+  age: number;
+}
+
 export interface Fx {
+  readonly rings: Ring[];
+  nextRing: number;
   readonly puffs: Puff[];
   readonly glints: readonly Glint[];
   readonly flakes: Flake[];
   spawn: number;
 }
+
+const RING_LIFE = 3.5;
 
 /** 물가의 선에서 x 자리의 y를 구한다. */
 function shoreY(shore: readonly Point[], x: number): number {
@@ -62,7 +73,7 @@ export function createFx(manifest: Manifest): Fx {
   for (let i = 0; i < 140; i += 1) {
     flakes.push({ x: Math.random(), y: Math.random(), speed: 0.05 + Math.random() * 0.07, sway: Math.random() * 6.28, size: 1 + Math.random() * 2 });
   }
-  return { puffs: [], glints, flakes, spawn: 0 };
+  return { rings: [], nextRing: 2, puffs: [], glints, flakes, spawn: 0 };
 }
 
 export function updateFx(fx: Fx, manifest: Manifest, dt: number): void {
@@ -84,6 +95,15 @@ export function updateFx(fx: Fx, manifest: Manifest, dt: number): void {
   let keep = 0;
   for (const puff of fx.puffs) if (puff.age < puff.life) fx.puffs[keep++] = puff;
   fx.puffs.length = keep;
+  fx.nextRing -= dt;
+  if (fx.nextRing <= 0) {
+    fx.nextRing = 1.5 + Math.random() * 4;
+    const x = Math.random() * manifest.w;
+    const top = shoreY(manifest.points.shore, x) + 90;
+    if (top < manifest.h - 40) fx.rings.push({ x, y: top + Math.random() * (manifest.h - 40 - top), age: 0 });
+  }
+  for (const ring of fx.rings) ring.age += dt;
+  while (fx.rings.length > 0 && fx.rings[0]!.age > RING_LIFE) fx.rings.shift();
   for (const flake of fx.flakes) {
     flake.y += flake.speed * dt;
     flake.x += Math.sin(flake.sway + flake.y * 9) * 0.01 * dt + 0.008 * dt;
@@ -110,6 +130,21 @@ export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manif
       else ctx.lineTo(p[0], y);
     }
     ctx.stroke();
+  }
+  // 물고기가 만든 파문 (바다가 언 한겨울에는 생기지 않는다)
+  if (season !== 'winter') {
+    ctx.lineWidth = 2;
+    for (const ring of fx.rings) {
+      const t = ring.age / RING_LIFE;
+      for (let i = 0; i < 2; i += 1) {
+        const grow = t - i * 0.18;
+        if (grow <= 0) continue;
+        ctx.strokeStyle = `rgba(240, 250, 252, ${(1 - t) * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(ring.x, ring.y, 8 + grow * 46, (8 + grow * 46) * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
   }
   // 반짝이는 윤슬
   ctx.fillStyle = '#ffffff';
@@ -197,10 +232,9 @@ export function drawAir(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifes
   ctx.restore();
 }
 
-/** 화면에 흩날리는 눈이나 낙엽. 화면의 좌표로 그린다. */
+/** 화면에 흩날리는 눈, 낙엽, 꽃잎. 화면의 좌표로 그린다. */
 export function drawWeather(ctx: CanvasRenderingContext2D, fx: Fx, width: number, height: number, season: SceneSeason, heavy: boolean): void {
-  if (season === 'spring') return;
-  const count = season === 'winter' ? (heavy ? fx.flakes.length : 70) : 14;
+  const count = season === 'winter' ? (heavy ? fx.flakes.length : 70) : season === 'autumn' ? 14 : 9;
   ctx.save();
   for (let i = 0; i < count; i += 1) {
     const flake = fx.flakes[i]!;
@@ -214,7 +248,7 @@ export function drawWeather(ctx: CanvasRenderingContext2D, fx: Fx, width: number
       ctx.fill();
     } else {
       ctx.globalAlpha = 0.85;
-      ctx.fillStyle = i % 2 ? '#d8892b' : '#c9622a';
+      ctx.fillStyle = season === 'spring' ? (i % 2 ? '#fbe9ee' : '#f6f1d8') : i % 2 ? '#d8892b' : '#c9622a';
       ctx.beginPath();
       ctx.ellipse(x, y, 4, 2, flake.sway + flake.y * 20, 0, Math.PI * 2);
       ctx.fill();
