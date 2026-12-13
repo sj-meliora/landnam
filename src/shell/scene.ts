@@ -3,7 +3,7 @@
 import { seasonOf } from '../core/calendar';
 import type { Focus, GameState } from '../core/state';
 import { dogFrame, henFrame, kidFrame, KID_SCALE, manFrame, playground, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
-import type { Art, Place, Point, SceneSeason } from './art';
+import { loadBackground, type Art, type Place, type Point, type SceneSeason } from './art';
 import { toScreen, type Camera, type Viewport } from './camera';
 import type { Surface } from './canvas';
 import { drawAir, drawWater, drawWeather, type Fx } from './fx';
@@ -23,12 +23,16 @@ export interface Scene {
   season: SceneSeason;
   previous: SceneSeason | null;
   fade: number;
+  /** 불러오는 중인 계절의 배경. */
+  loading: SceneSeason | null;
 }
 
 export function createScene(art: Art, state: GameState): Scene {
   const hulls = {} as Record<Place, Point[]>;
   for (const place of PICK_ORDER) hulls[place] = convexHull(art.manifest.places[place].poly);
-  return { art, hulls, season: sceneSeason(state.day), previous: null, fade: 1 };
+  // 그림을 불러오는 사이에 날짜가 넘어갔을 수 있으므로, 실제로 불러온 배경의 계절에서 시작한다.
+  const loaded = (Object.keys(art.backgrounds) as SceneSeason[])[0] ?? sceneSeason(state.day);
+  return { art, hulls, season: loaded, previous: null, fade: 1, loading: null };
 }
 
 /** 장면의 점 (x, y)에 있는 곳을 찾는다. 선착장과 그 앞의 배를 눌러도 덕장(낚시)이다. */
@@ -41,14 +45,32 @@ export function pick(scene: Scene, x: number, y: number): Place | null {
 
 export function updateScene(scene: Scene, state: GameState, dt: number): void {
   const season = sceneSeason(state.day);
-  if (season !== scene.season) {
-    scene.previous = scene.season;
-    scene.season = season;
-    scene.fade = 0;
+  const backgrounds = scene.art.backgrounds;
+  if (season !== scene.season && scene.fade === 1) {
+    if (backgrounds[season]) {
+      scene.previous = scene.season;
+      scene.season = season;
+      scene.fade = 0;
+    } else if (scene.loading === null) {
+      // 새 계절의 배경은 필요해졌을 때 불러온다. 다 불러올 때까지는 앞 계절의 풍경이 남아 있다.
+      scene.loading = season;
+      loadBackground(season)
+        .then((image) => {
+          backgrounds[season] = image;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          scene.loading = null;
+        });
+    }
   }
   if (scene.fade < 1) {
     scene.fade = Math.min(1, scene.fade + dt / 3);
-    if (scene.fade === 1) scene.previous = null;
+    if (scene.fade === 1 && scene.previous) {
+      // 다 걷어 낸 배경은 놓아서 메모리를 돌려준다.
+      delete backgrounds[scene.previous];
+      scene.previous = null;
+    }
   }
 }
 
@@ -87,9 +109,11 @@ export function drawScene(
   const y0 = Math.max(0, Math.floor(camera.y - height / scale / 2));
   const w = Math.min(manifest.w - x0, Math.ceil(width / scale) + 2);
   const h = Math.min(manifest.h - y0, Math.ceil(height / scale) + 2);
-  if (scene.previous) ctx.drawImage(scene.art.backgrounds[scene.previous], x0, y0, w, h, x0, y0, w, h);
-  ctx.globalAlpha = scene.previous ? scene.fade : 1;
-  ctx.drawImage(scene.art.backgrounds[scene.season], x0, y0, w, h, x0, y0, w, h);
+  const behind = scene.previous ? scene.art.backgrounds[scene.previous] : undefined;
+  const front = scene.art.backgrounds[scene.season];
+  if (behind) ctx.drawImage(behind, x0, y0, w, h, x0, y0, w, h);
+  ctx.globalAlpha = behind ? scene.fade : 1;
+  if (front) ctx.drawImage(front, x0, y0, w, h, x0, y0, w, h);
   ctx.globalAlpha = 1;
 
   const view = { x0, y0, x1: x0 + w, y1: y0 + h };

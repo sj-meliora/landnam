@@ -51,11 +51,22 @@ export interface Manifest {
 
 export interface Art {
   readonly manifest: Manifest;
-  readonly backgrounds: Record<SceneSeason, HTMLImageElement>;
+  /**
+   * 지금 쓰는 계절의 배경만 들고 있는다. 배경 한 장이 풀리면 메모리를 40 MB 가까이 쓰므로,
+   * 세 장을 다 들고 있으면 메모리가 적은 폰에서 앱이 죽을 수 있다.
+   */
+  readonly backgrounds: Partial<Record<SceneSeason, HTMLImageElement>>;
   readonly images: ReadonlyMap<string, HTMLImageElement>;
 }
 
-const SEASONS: readonly SceneSeason[] = ['autumn', 'winter', 'spring'];
+function artBase(): URL {
+  return new URL('art/', document.baseURI);
+}
+
+/** 한 계절의 배경을 불러온다. */
+export function loadBackground(season: SceneSeason): Promise<HTMLImageElement> {
+  return loadImage(new URL(`bg_${season}.webp`, artBase()).href);
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -66,15 +77,15 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** 그림을 모두 불러온다. 하나를 불러올 때마다 진행 정도(0~1)를 알려 준다. */
-export async function loadArt(onProgress: (done: number) => void): Promise<Art> {
-  const base = new URL('art/', document.baseURI);
+/** 조각 그림 전부와 지금 계절의 배경을 불러온다. 하나를 불러올 때마다 진행 정도(0~1)를 알려 준다. */
+export async function loadArt(season: SceneSeason, onProgress: (done: number) => void): Promise<Art> {
+  const base = artBase();
   const response = await fetch(new URL('manifest.json', base));
   if (!response.ok) throw new Error('그림의 자리 정보를 불러오지 못했습니다.');
   const manifest = (await response.json()) as Manifest;
 
   const names = [...Object.keys(manifest.sprites), ...Object.keys(manifest.actors)];
-  const total = names.length + SEASONS.length;
+  const total = names.length + 1;
   let done = 0;
   const track = async (url: URL): Promise<HTMLImageElement> => {
     const image = await loadImage(url.href);
@@ -83,13 +94,13 @@ export async function loadArt(onProgress: (done: number) => void): Promise<Art> 
     return image;
   };
 
-  const [backgrounds, sprites] = await Promise.all([
-    Promise.all(SEASONS.map((season) => track(new URL(`bg_${season}.webp`, base)))),
+  const [background, sprites] = await Promise.all([
+    track(new URL(`bg_${season}.webp`, base)),
     Promise.all(names.map((name) => track(new URL(`${name}.webp`, base)))),
   ]);
   return {
     manifest,
-    backgrounds: { autumn: backgrounds[0]!, winter: backgrounds[1]!, spring: backgrounds[2]! },
+    backgrounds: { [season]: background },
     images: new Map(names.map((name, index) => [name, sprites[index]!])),
   };
 }

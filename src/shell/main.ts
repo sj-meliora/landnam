@@ -10,7 +10,7 @@ import { MS_PER_DAY, tick, withSpeed, type Clock } from './clock';
 import { createFx, updateFx, type Fx } from './fx';
 import { FOCUS_DOING, createHud, focusBlockedReason, focusEffect } from './hud';
 import { watchPointer } from './input';
-import { focusAt } from './look';
+import { focusAt, sceneSeason } from './look';
 import { startLoop } from './loop';
 import { seasonOf } from '../core/calendar';
 import { createAmbience } from './sound';
@@ -187,7 +187,7 @@ startLoop((dt, time) => {
   });
 });
 
-loadArt((done) => hud.loading(done))
+loadArt(sceneSeason(state.day), (done) => hud.loading(done))
   .then((art) => {
     scene = createScene(art, state);
     actors = createActors(art.manifest);
