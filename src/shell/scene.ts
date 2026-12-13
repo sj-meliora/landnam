@@ -2,7 +2,7 @@
 
 import { seasonOf } from '../core/calendar';
 import type { Focus, GameState } from '../core/state';
-import { dogFrame, henFrame, manFrame, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
+import { dogFrame, henFrame, kidFrame, KID_SCALE, manFrame, playground, penPoint, pigFrame, wifeFrame, type Actors } from './actors';
 import type { Art, Place, Point, SceneSeason } from './art';
 import { toScreen, type Camera, type Viewport } from './camera';
 import type { Surface } from './canvas';
@@ -159,6 +159,9 @@ export function drawScene(
   }
   const wife = actors.wife;
   if (manifest.points.rounds) outside.push({ y: wife.pos[1], draw: () => drawActor(ctx, scene, wifeFrame(wife), wife.pos) });
+  const kid = actors.kid;
+  const kidAt = penPoint(playground(manifest), kid.u, kid.v);
+  outside.push({ y: kidAt[1], draw: () => drawActor(ctx, scene, kidFrame(kid), kidAt, KID_SCALE) });
   const dog = actors.dog;
   if (manifest.actors['dog_0_0']) outside.push({ y: dog.pos[1], draw: () => drawActor(ctx, scene, dogFrame(dog), dog.pos) });
   outside.sort((a, b) => a.y - b.y);

@@ -69,6 +69,8 @@ export interface Actors {
   readonly man: Man;
   readonly wife: Walker;
   readonly dog: Dog;
+  /** 마당에서 뛰노는 아이. 아버지의 그림을 줄여서 그린다. */
+  readonly kid: Roamer;
 }
 
 const HEN_COUNT = 5;
@@ -81,6 +83,7 @@ export function createActors(manifest: Manifest): Actors {
     man: { pos: manifest.points.door, route: [], dir: 6, goal: null, phase: 0 },
     wife: { pos: rounds?.[2] ?? manifest.points.door, next: 3, rest: 4, dir: 6, moving: false, phase: 0 },
     dog: { pos: dogSpot(manifest, manifest.points.door, null), dir: 7, moving: false, phase: 0 },
+    kid: { u: 0.5, v: 0.5, targetU: 0.5, targetV: 0.5, rest: 2, dir: 6, moving: false, phase: 0 },
   };
 }
 
@@ -144,6 +147,7 @@ export function updateActors(
   while (pigs.length < pigCount) pigs.push(newRoamer(random));
   pigs.length = Math.min(pigs.length, pigCount);
   roam(pigs, manifest.points.pen, manifest.k * 0.35, 5, dt, random);
+  roam([actors.kid], playground(manifest), manifest.k * 1.7, 4, dt, random);
   if (manifest.points.coop) {
     while (hens.length < HEN_COUNT) hens.push(newRoamer(random));
     roam(hens, manifest.points.coop, manifest.k * 0.5, 2.5, dt, random);
@@ -263,6 +267,25 @@ export function pigFrame(pig: Roamer): string {
 export function henFrame(hen: Roamer): string {
   if (hen.moving) return `hen_${hen.dir}_${Math.floor(hen.phase * 6) % 2}`;
   return `hen_${hen.dir}_${Math.floor(hen.phase * 2.5) % 3 === 0 ? 2 : 0}`;
+}
+
+/** 아이가 뛰노는 터: 마당 갈림길의 흙바닥. 모닥불과는 떨어져 있다. */
+export function playground(manifest: Manifest): Point[] {
+  const [x, y] = manifest.points.home;
+  const k = manifest.k;
+  return [
+    [x - k * 1.2, y + k * 0.75],
+    [x + k * 0.5, y + k * 0.75],
+    [x + k * 0.5, y + k * 0.05],
+    [x - k * 1.2, y + k * 0.05],
+  ];
+}
+
+/** 아이의 그림은 아버지의 그림을 이만큼 줄인 것이다. */
+export const KID_SCALE = 0.6;
+
+export function kidFrame(kid: Roamer): string {
+  return kid.moving ? walkFrame('man', kid.dir, kid.phase * 9) : `man_idle_${kid.dir}`;
 }
 
 /** 개는 걷지 않을 때 앉아 있다. */
