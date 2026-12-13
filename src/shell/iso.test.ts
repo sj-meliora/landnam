@@ -29,6 +29,13 @@ describe('screenToTile', () => {
 });
 
 describe('fitView', () => {
+  it('위와 아래에 남길 자리를 주면 땅이 그 사이에 들어온다', () => {
+    const insets = { top: 80, bottom: 200 };
+    const fitted = fitView(10, 8, 400, 800, insets);
+    expect(gridToScreen(fitted, 0, 0).y).toBeGreaterThanOrEqual(insets.top);
+    expect(gridToScreen(fitted, 10, 8).y).toBeLessThanOrEqual(800 - insets.bottom);
+  });
+
   it('땅의 네 꼭짓점이 여백을 두고 화면 안에 들어온다', () => {
     for (const [width, height] of [[360, 800], [800, 360], [412, 915]] as const) {
       const fitted = fitView(8, 8, width, height);

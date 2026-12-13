@@ -38,10 +38,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isGameState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const numbers = [
-    'cols',
-    'rows',
     'day',
-    'food',
+    'grain',
+    'fish',
+    'meat',
     'standingCrop',
     'sownDays',
     'pigCareDays',
@@ -56,6 +56,5 @@ function isGameState(value: unknown): value is GameState {
     return false;
   }
   if (!Array.isArray(value.pigs)) return false;
-  if (!value.pigs.every((pig) => isRecord(pig) && Number.isFinite(pig.meat))) return false;
-  return isRecord(value.house) && isRecord(value.house.origin);
+  return value.pigs.every((pig) => isRecord(pig) && Number.isFinite(pig.meat));
 }

@@ -3,7 +3,7 @@
 export const RULES = {
   /** 시작할 때 가진 것. */
   start: {
-    food: 20,
+    grain: 20,
     standingCrop: 300,
     pigs: 3,
     pigMeat: 30,
