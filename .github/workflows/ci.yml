@@ -12,10 +12,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # PR에서는 병합을 가정한 임시 커밋이 아니라, 브랜치의 마지막 커밋을 판의 이름으로 쓴다.
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  TAG: build-${{ github.run_number }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - run: echo "BUILD_ID=$TAG (${HEAD_SHA::7})" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -29,6 +35,37 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  # 폰에 설치하는 앱 파일을 만들어서 릴리스에 올린다 (DP-8).
+  # 병합하기 전의 작업 브랜치도 폰에서 해 볼 수 있게, PR에 푸시할 때마다 올린다.
+  app:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - run: echo "BUILD_ID=$TAG (${HEAD_SHA::7})" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: android/build.sh "${{ github.run_number }}" "$BUILD_ID" landnam.apk
+      - name: 릴리스에 올리고, 오래된 판을 지운다
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq '.commit.message' > notes.txt
+          printf '\n브랜치: %s\n커밋: %s\n' "$BRANCH" "$HEAD_SHA" >> notes.txt
+          gh release create "$TAG" landnam.apk --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" \
+            --title "$BUILD_ID · $BRANCH" --notes-file notes.txt --latest
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' \
+            | grep '^build-' | sort -t- -k2 -n -r | tail -n +11 \
+            | xargs -r -n1 gh release delete --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
 
   # main에 병합되면 GitHub Pages에 배포한다 (DP-3).
   deploy:
