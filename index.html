@@ -38,49 +38,89 @@
         color: #f3ead6;
         user-select: none;
       }
-      #hud > * {
-        pointer-events: auto;
-      }
+      /* 날짜와 수치는 왼쪽 위에 겹친다. 글자는 누름을 가로채지 않고, 버튼만 받는다. */
       .hud-top {
         position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
-        background: rgba(24, 20, 14, 0.78);
-        pointer-events: none !important;
+        top: calc(env(safe-area-inset-top) + 6px);
+        left: calc(env(safe-area-inset-left) + 6px);
+        padding: 6px 10px;
+        white-space: nowrap;
+        border-radius: 8px;
+        background: rgba(24, 20, 14, 0.6);
       }
       .hud-date {
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 600;
       }
       .hud-line {
         margin-top: 2px;
-        font-size: 13px;
-        opacity: 0.9;
+        font-size: 12px;
+        opacity: 0.92;
       }
+      .hud-speed {
+        position: absolute;
+        top: calc(env(safe-area-inset-top) + 6px);
+        right: calc(env(safe-area-inset-right) + 6px);
+        pointer-events: auto;
+        background: rgba(24, 20, 14, 0.6);
+      }
+      /* 선택 창은 장면을 밀어내지 않고 그 위에 겹친다. 가로 화면에서는 오른쪽 아래에 둔다. */
       .hud-bottom {
         position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        right: calc(env(safe-area-inset-right) + 6px);
+        bottom: calc(env(safe-area-inset-bottom) + 6px);
+        width: min(290px, 44%);
+        max-height: calc(100% - 62px);
+        display: flex;
+        flex-direction: column;
+        pointer-events: none;
       }
       .hud-panel {
-        padding: 12px 14px calc(env(safe-area-inset-bottom) + 12px);
-        background: rgba(24, 20, 14, 0.92);
-        border-top: 1px solid #6b5a41;
+        overflow-y: auto;
+        padding: 10px 12px;
+        border: 1px solid #6b5a41;
+        border-radius: 10px;
+        background: rgba(24, 20, 14, 0.9);
+        pointer-events: auto;
       }
       .hud-panel[hidden] {
         display: none;
       }
+      .hud-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .hud-head .hud-title {
+        flex: 1;
+      }
+      .hud-fold {
+        min-height: 32px;
+        min-width: 32px;
+        padding: 2px 10px;
+        font-size: 13px;
+      }
+      @media (orientation: portrait) {
+        .hud-bottom {
+          left: 6px;
+          right: 6px;
+          width: auto;
+          max-height: 60%;
+        }
+        .hud-toast {
+          top: calc(env(safe-area-inset-top) + 120px);
+          bottom: auto;
+          max-width: 86%;
+        }
+      }
       .hud-title {
-        font-size: 17px;
+        font-size: 16px;
         font-weight: 700;
         color: #ffe9a8;
       }
       .hud-text {
         margin: 6px 0 0;
-        font-size: 14px;
+        font-size: 13px;
         line-height: 1.45;
       }
       .hud-hint {
@@ -126,28 +166,31 @@
       .hud-dev {
         display: flex;
         gap: 4px;
+        margin-top: 4px;
         padding: 4px;
+        border-radius: 8px;
         background: rgba(60, 20, 20, 0.85);
+        pointer-events: auto;
       }
       .hud-dev .hud-button {
         flex: 1;
-        min-height: 36px;
-        padding: 4px;
-        font-size: 12px;
+        min-height: 32px;
+        min-width: 0;
+        padding: 2px;
+        font-size: 11px;
       }
       .hud-toast {
         position: absolute;
-        top: calc(env(safe-area-inset-top) + 84px);
-        left: 50%;
-        transform: translateX(-50%);
-        max-width: 86%;
+        bottom: calc(env(safe-area-inset-bottom) + 10px);
+        left: calc(env(safe-area-inset-left) + 8px);
+        max-width: 50%;
         padding: 8px 14px;
         border-radius: 16px;
         background: rgba(24, 20, 14, 0.9);
         font-size: 14px;
         opacity: 0;
         transition: opacity 0.2s;
-        pointer-events: none !important;
+        pointer-events: none;
       }
       .hud-toast.visible {
         opacity: 1;
