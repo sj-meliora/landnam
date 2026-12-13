@@ -70,8 +70,9 @@ export function updateScene(scene: Scene, state: GameState, dt: number): void {
   if (scene.fade < 1) {
     scene.fade = Math.min(1, scene.fade + dt / 3);
     if (scene.fade === 1 && scene.previous) {
-      // 다 걷어 낸 배경은 놓아서 메모리를 돌려준다.
-      delete backgrounds[scene.previous];
+      // 지금 계절이 아닌 배경은 모두 놓아서 메모리를 돌려준다.
+      // 불러오는 사이에 계절이 한 번 더 바뀌어서 쓰이지 못한 배경도 여기서 놓인다.
+      for (const key of Object.keys(backgrounds) as SceneSeason[]) if (key !== scene.season) delete backgrounds[key];
       scene.previous = null;
     }
   }

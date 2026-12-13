@@ -28,6 +28,8 @@ export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandler
     // 두 손가락 조작이 끝났으면 끌기도 끝난 것으로 알린다.
     if (touches.size === 2 && touches.has(event.pointerId)) handlers.onDragEnd(0, 0);
     touches.delete(event.pointerId);
+    // 세 손가락에서 둘이 남으면 남은 쌍의 벌림을 새로 잰다. 그러지 않으면 배율이 한 번에 튄다.
+    if (touches.size === 2) spread = measure().spread;
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);

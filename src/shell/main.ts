@@ -115,6 +115,8 @@ function advanceClock(): void {
 watchCanvas(canvas, (next) => {
   surface = next;
   if (scene) zoom = clampZoom(zoom, next, scene.art.manifest);
+  // 크기가 바뀌면 캔버스가 지워지므로, 다음 프레임은 거르지 않고 그린다.
+  skip = true;
   moveCamera(0, 0);
 });
 
