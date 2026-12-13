@@ -35,6 +35,14 @@ interface Ring {
   age: number;
 }
 
+/** 화면이 비추는 장면의 범위. 이 밖의 효과는 그리지 않는다. */
+export interface View {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
 export interface Fx {
   readonly rings: Ring[];
   nextRing: number;
@@ -112,9 +120,17 @@ export function updateFx(fx: Fx, manifest: Manifest, dt: number): void {
   }
 }
 
+let waterTopCache: { shore: readonly Point[]; top: number } | null = null;
+function waterTop(shore: readonly Point[]): number {
+  if (waterTopCache?.shore !== shore) waterTopCache = { shore, top: Math.min(...shore.map((p) => p[1])) - 20 };
+  return waterTopCache.top;
+}
+
 /** 물 위의 효과. 배경 바로 위, 선착장과 배의 아래에 그린다. */
-export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifest, time: number, season: SceneSeason): void {
+export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifest, time: number, season: SceneSeason, view: View): void {
   const shore = manifest.points.shore;
+  // 물가의 가장 높은 곳보다 위만 비추고 있으면 물이 보이지 않는다.
+  if (view.y1 < waterTop(shore)) return;
   ctx.save();
   // 물가로 밀려오는 잔물결
   ctx.lineWidth = 3;
@@ -135,6 +151,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manif
   if (season !== 'winter') {
     ctx.lineWidth = 2;
     for (const ring of fx.rings) {
+      if (ring.x < view.x0 - 60 || ring.x > view.x1 + 60 || ring.y < view.y0 - 40 || ring.y > view.y1 + 40) continue;
       const t = ring.age / RING_LIFE;
       for (let i = 0; i < 2; i += 1) {
         const grow = t - i * 0.18;
@@ -149,6 +166,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manif
   // 반짝이는 윤슬
   ctx.fillStyle = '#ffffff';
   for (const glint of fx.glints) {
+    if (glint.x < view.x0 - 40 || glint.x > view.x1 + 40 || glint.y < view.y0 || glint.y > view.y1) continue;
     const shine = Math.sin(time * glint.speed + glint.offset);
     if (shine < 0.55) continue;
     ctx.globalAlpha = (shine - 0.55) * (season === 'winter' ? 0.7 : 1.3);
@@ -160,7 +178,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manif
 }
 
 /** 땅 위의 효과. 물건과 사람을 다 그린 뒤에 그린다. */
-export function drawAir(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifest, time: number): void {
+export function drawAir(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifest, time: number, view: View): void {
   ctx.save();
   // 모닥불의 일렁이는 빛
   const fire = manifest.points.fire;
@@ -197,6 +215,7 @@ export function drawAir(ctx: CanvasRenderingContext2D, fx: Fx, manifest: Manifes
     const span = manifest.w + 1800;
     const x = ((time * (14 + i * 5) + i * 1700) % span) - 900;
     const y = 300 + i * 760 + Math.sin(i * 2.1) * 200;
+    if (x + 700 < view.x0 || x - 700 > view.x1 || y + 320 < view.y0 || y - 320 > view.y1) continue;
     const shade = ctx.createRadialGradient(x, y, 0, x, y, 700);
     shade.addColorStop(0, 'rgba(12, 20, 45, 0.2)');
     shade.addColorStop(1, 'rgba(12, 20, 45, 0)');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampCamera, scaleFor, toScreen, toWorld } from './camera';
+import { clampCamera, clampZoom, MAX_ZOOM, scaleFor, toScreen, toWorld } from './camera';
 
 const world = { w: 4096, h: 2304 };
 
@@ -37,5 +37,22 @@ describe('clampCamera', () => {
     const back = toScreen(c, view, scale, p.x, p.y);
     expect(back.x).toBeCloseTo(100);
     expect(back.y).toBeCloseTo(300);
+  });
+});
+
+describe('clampZoom', () => {
+  const view = { width: 915, height: 412 };
+  const world = { w: 4096, h: 2304 };
+
+  it('가장 멀리서도 장면이 화면을 가득 채운다', () => {
+    const zoom = clampZoom(0.1, view, world);
+    const scale = scaleFor(view, world, zoom);
+    expect(scale * world.w).toBeGreaterThanOrEqual(view.width - 0.001);
+    expect(scale * world.h).toBeGreaterThanOrEqual(view.height - 0.001);
+    expect(zoom).toBeLessThan(1);
+  });
+
+  it('당겨 보는 데에는 상한이 있다', () => {
+    expect(clampZoom(9, view, world)).toBe(MAX_ZOOM);
   });
 });

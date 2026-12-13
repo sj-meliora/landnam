@@ -19,9 +19,26 @@ export interface WorldSize {
 /** 화면의 높이에 장면의 높이 중 이만큼이 담긴다. */
 export const VISIBLE_HEIGHT = 0.5;
 
-/** 장면의 1픽셀이 화면의 몇 CSS 픽셀인지 정한다. 어떤 화면에서도 장면이 화면을 가득 채운다. */
-export function scaleFor(view: Viewport, world: WorldSize): number {
-  return Math.max(view.height / (world.h * VISIBLE_HEIGHT), view.width / world.w, view.height / world.h);
+/** 가장 가까이 당겨 볼 때의 배율. 기본 배율에 대한 비다. */
+export const MAX_ZOOM = 1.6;
+
+/** 장면이 화면을 빈 곳 없이 채우는 가장 작은 배율. */
+function coverScale(view: Viewport, world: WorldSize): number {
+  return Math.max(view.width / world.w, view.height / world.h);
+}
+
+/**
+ * 장면의 1픽셀이 화면의 몇 CSS 픽셀인지 정한다. 어떤 화면에서도 장면이 화면을 가득 채운다.
+ * zoom은 두 손가락으로 바꾸는 배율이고, 1이 기본이다.
+ */
+export function scaleFor(view: Viewport, world: WorldSize, zoom = 1): number {
+  return Math.max((view.height / (world.h * VISIBLE_HEIGHT)) * zoom, coverScale(view, world));
+}
+
+/** 배율을 쓸 수 있는 범위에 가둔다. 가장 멀리서는 장면의 너비나 높이가 화면에 다 담긴다. */
+export function clampZoom(zoom: number, view: Viewport, world: WorldSize): number {
+  const least = coverScale(view, world) / (view.height / (world.h * VISIBLE_HEIGHT));
+  return Math.min(MAX_ZOOM, Math.max(Math.min(1, least), zoom));
 }
 
 /** 화면이 장면 바깥을 비추지 않게 가둔다. */

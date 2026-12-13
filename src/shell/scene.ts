@@ -92,7 +92,8 @@ export function drawScene(
   ctx.drawImage(scene.art.backgrounds[scene.season], x0, y0, w, h, x0, y0, w, h);
   ctx.globalAlpha = 1;
 
-  drawWater(ctx, fx, manifest, time, scene.season);
+  const view = { x0, y0, x1: x0 + w, y1: y0 + h };
+  drawWater(ctx, fx, manifest, time, scene.season, view);
   drawSprite(ctx, scene, 'jetty');
   const boat = manifest.points.boat;
   const bob = Math.sin(time * 1.1) * 3;
@@ -136,7 +137,7 @@ export function drawScene(
   outside.sort((a, b) => a.y - b.y);
   for (const item of outside) item.draw();
 
-  drawAir(ctx, fx, manifest, time);
+  drawAir(ctx, fx, manifest, time, view);
   drawLight(ctx, scene, time + lightShift, x0, y0, w, h, time);
   ctx.restore();
 

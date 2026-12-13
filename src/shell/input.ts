@@ -9,14 +9,36 @@ export interface PointerHandlers {
   readonly onDrag: (dx: number, dy: number) => void;
   /** 손을 뗐을 때의 속도(CSS 픽셀/초)를 알려 준다. */
   readonly onDragEnd: (vx: number, vy: number) => void;
+  /** 두 손가락을 벌리거나 오므린 비율과, 두 손가락의 가운데 자리를 알려 준다. */
+  readonly onPinch: (factor: number, x: number, y: number) => void;
 }
 
 export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandlers): void {
   let active: { id: number; startX: number; startY: number; x: number; y: number; t: number; dragging: boolean } | null = null;
   let vx = 0;
   let vy = 0;
+  /** 화면에 닿아 있는 손가락들. 두 개가 되면 끌기를 멈추고 벌림을 잰다. */
+  const touches = new Map<number, { x: number; y: number }>();
+  let spread = 0;
+  const measure = (): { spread: number; x: number; y: number } => {
+    const [a, b] = [...touches.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    return { spread: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const lift = (event: PointerEvent): void => {
+    touches.delete(event.pointerId);
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
 
   canvas.addEventListener('pointerdown', (event) => {
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size === 2) {
+      // 두 번째 손가락이 닿으면 누름도 끌기도 아니다.
+      active = null;
+      spread = measure().spread;
+      handlers.onDragEnd(0, 0);
+      return;
+    }
     if (!event.isPrimary) return;
     canvas.setPointerCapture(event.pointerId);
     active = {
@@ -34,6 +56,16 @@ export function watchPointer(canvas: HTMLCanvasElement, handlers: PointerHandler
   });
 
   canvas.addEventListener('pointermove', (event) => {
+    if (touches.has(event.pointerId)) touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size === 2) {
+      const now = measure();
+      if (spread > 0 && now.spread > 0) {
+        const rect = canvas.getBoundingClientRect();
+        handlers.onPinch(now.spread / spread, now.x - rect.left, now.y - rect.top);
+      }
+      spread = now.spread;
+      return;
+    }
     if (!active || active.id !== event.pointerId) return;
     const dx = event.clientX - active.x;
     const dy = event.clientY - active.y;

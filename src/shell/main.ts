@@ -4,7 +4,7 @@ import { applyCommand, type Command } from '../core/command';
 import { createInitialState, type GameState } from '../core/state';
 import { createActors, updateActors, type Actors } from './actors';
 import { loadArt } from './art';
-import { clampCamera, scaleFor, toWorld, type Camera } from './camera';
+import { clampZoom, clampCamera, scaleFor, toWorld, type Camera } from './camera';
 import { watchCanvas, type Surface } from './canvas';
 import { MS_PER_DAY, tick, withSpeed, type Clock } from './clock';
 import { createFx, updateFx, type Fx } from './fx';
@@ -38,8 +38,15 @@ let camera: Camera = { x: 0, y: 0 };
 /** 손을 뗀 뒤에 화면이 미끄러지는 속도(CSS 픽셀/초). */
 let glide = { x: 0, y: 0 };
 
+/** 두 손가락으로 바꾸는 배율. 1이 기본이다. */
+let zoom = 1;
+/** 화면을 끌고 있는 동안에는 매 프레임을 그린다. */
+let dragging = false;
+let held = 0;
+let skip = false;
+
 function scale(): number {
-  return surface && scene ? scaleFor(surface, scene.art.manifest) : 1;
+  return surface && scene ? scaleFor(surface, scene.art.manifest, zoom) : 1;
 }
 
 function moveCamera(dx: number, dy: number): void {
@@ -106,6 +113,7 @@ function advanceClock(): void {
 
 watchCanvas(canvas, (next) => {
   surface = next;
+  if (scene) zoom = clampZoom(zoom, next, scene.art.manifest);
   moveCamera(0, 0);
 });
 
@@ -128,9 +136,23 @@ watchPointer(canvas, {
     hud.toast(`${FOCUS_DOING[focus]} ${focusEffect(state, focus)}`);
     apply([{ type: 'setFocus', focus }]);
   },
-  onDrag: (dx, dy) => moveCamera(dx, dy),
+  onDrag: (dx, dy) => {
+    dragging = true;
+    moveCamera(dx, dy);
+  },
   onDragEnd: (vx, vy) => {
+    dragging = false;
     glide = { x: vx, y: vy };
+  },
+  onPinch: (factor, x, y) => {
+    if (!surface || !scene) return;
+    // 두 손가락 사이에 있던 장면의 점이 그 자리에 머물도록 화면을 함께 옮긴다.
+    const before = toWorld(camera, surface, scale(), x, y);
+    zoom = clampZoom(zoom * factor, surface, scene.art.manifest);
+    const after = toWorld(camera, surface, scale(), x, y);
+    camera = { x: camera.x + before.x - after.x, y: camera.y + before.y - after.y };
+    dragging = true;
+    moveCamera(0, 0);
   },
 });
 
@@ -141,9 +163,16 @@ startLoop((dt, time) => {
     const slow = Math.exp(-dt * 4.5);
     glide = Math.hypot(glide.x, glide.y) < 8 ? { x: 0, y: 0 } : { x: glide.x * slow, y: glide.y * slow };
   }
-  updateScene(scene, state, dt);
-  updateActors(actors, scene.art.manifest, state.pigs.length, state.focus, dt);
-  updateFx(fx, scene.art.manifest, dt);
+  // 화면을 끌고 있지 않을 때에는 한 프레임씩 걸러서 그린다. 풍경은 천천히 움직이므로 티가 나지 않고, 폰이 덜 뜨거워진다.
+  const panning = dragging || glide.x !== 0 || glide.y !== 0;
+  held += dt;
+  skip = !skip && !panning;
+  if (skip) return;
+  const step = held;
+  held = 0;
+  updateScene(scene, state, step);
+  updateActors(actors, scene.art.manifest, state.pigs.length, state.focus, step);
+  updateFx(fx, scene.art.manifest, step);
   drawScene(surface, camera, scale(), scene, actors, fx, state, time);
 
   // 소리는 화면이 비추는 곳을 따른다: 바닷가에서는 파도가, 모닥불 곁에서는 불이 크게 들린다.
@@ -167,7 +196,7 @@ loadArt((done) => hud.loading(done))
     camera = { x: home[0], y: home[1] };
     moveCamera(0, 0);
     hud.loading(null);
-    hud.toast('화면을 끌어서 농장을 둘러볼 수 있다.');
+    hud.toast('화면을 끌어서 농장을 둘러보고, 두 손가락으로 넓혀 보거나 당겨 볼 수 있다.');
   })
   .catch((error: unknown) => {
     hud.toast(error instanceof Error ? error.message : '그림을 불러오지 못했습니다.');
