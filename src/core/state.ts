@@ -4,24 +4,6 @@
 import { seasonOf } from './calendar';
 import { RULES } from './rules';
 
-/** 땅의 칸 하나. col은 화면의 오른쪽 아래 방향, row는 왼쪽 아래 방향으로 늘어난다. */
-export interface Tile {
-  readonly col: number;
-  readonly row: number;
-}
-
-/** 땅 위에 놓인 건물. origin은 건물이 차지하는 칸 중 col과 row가 가장 작은 칸이다. */
-export interface Building {
-  readonly origin: Tile;
-  readonly cols: number;
-  readonly rows: number;
-}
-
-/** 플레이어가 고를 수 있는 대상. 땅의 빈 칸이거나 집이다. */
-export type Target =
-  | { readonly kind: 'tile'; readonly tile: Tile }
-  | { readonly kind: 'house' };
-
 /** 평시에 걸어 두는 포커스. 한 번에 하나만 걸 수 있다. */
 export type Focus = 'field' | 'fishing' | 'pigs' | 'sword';
 
@@ -51,18 +33,18 @@ export type Decision =
   | { readonly kind: 'muster' };
 
 export interface GameState {
-  readonly cols: number;
-  readonly rows: number;
-  readonly house: Building;
-  readonly selected: Target | null;
-
   /** 레이드에서 돌아온 날부터 센 날수. */
   readonly day: number;
   readonly focus: Focus | null;
   /** 답을 기다리는 지점. null이 아니면 시간이 흐르지 않는다. */
   readonly pending: Decision | null;
 
-  readonly food: number;
+  /** 곳간의 곡식. 식량은 곡식과 말린 생선, 훈제 고기로 나뉘며, 먹을 때에는 이 순서로 줄어든다. */
+  readonly grain: number;
+  /** 덕장의 말린 생선. */
+  readonly fish: number;
+  /** 집에 걸린 훈제 고기. */
+  readonly meat: number;
   /** 밭에 서 있는, 아직 거두지 않은 곡식. */
   readonly standingCrop: number;
   /** 봄에 씨를 뿌린 날수. 레이드에서 돌아온 뒤의 수확을 정한다. */
@@ -82,16 +64,13 @@ export interface GameState {
 
 export function createInitialState(): GameState {
   return {
-    cols: 8,
-    rows: 8,
-    house: { origin: { col: 2, row: 2 }, cols: 3, rows: 2 },
-    selected: null,
-
     day: 0,
     focus: null,
     pending: { kind: 'homecoming' },
 
-    food: RULES.start.food,
+    grain: RULES.start.grain,
+    fish: 0,
+    meat: 0,
     standingCrop: RULES.start.standingCrop,
     sownDays: 0,
     pigs: Array.from({ length: RULES.start.pigs }, () => ({ meat: RULES.start.pigMeat })),
@@ -101,6 +80,11 @@ export function createInitialState(): GameState {
     hungry: false,
     hungryDays: 0,
   };
+}
+
+/** 가진 식량의 합. */
+export function foodOf(state: GameState): number {
+  return state.grain + state.fish + state.meat;
 }
 
 /** 지금 걸 수 있는 포커스인지 확인한다. */
@@ -118,17 +102,4 @@ export function canFocus(state: GameState, focus: Focus): boolean {
       // 가을에는 살찌울 여지가 있는 돼지가 있을 때에만 할 일이 있다.
       return season !== 'autumn' || state.pigs.some((pig) => pig.meat < RULES.pigMeatMax);
   }
-}
-
-export function isInside(state: GameState, tile: Tile): boolean {
-  return tile.col >= 0 && tile.col < state.cols && tile.row >= 0 && tile.row < state.rows;
-}
-
-export function isOnBuilding(building: Building, tile: Tile): boolean {
-  return (
-    tile.col >= building.origin.col &&
-    tile.col < building.origin.col + building.cols &&
-    tile.row >= building.origin.row &&
-    tile.row < building.origin.row + building.rows
-  );
 }

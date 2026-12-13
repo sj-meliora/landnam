@@ -3,11 +3,11 @@ import { advance } from './advance';
 import { armsRankOf } from './arms';
 import { SEASON_DAY } from './calendar';
 import { RULES } from './rules';
-import { createInitialState, type Focus, type GameState } from './state';
+import { createInitialState, foodOf, type Focus, type GameState } from './state';
 
 /** 멈춘 지점이 없고 식량이 넉넉한 상태를 만든다. */
 function running(overrides: Partial<GameState> = {}): GameState {
-  return { ...createInitialState(), pending: null, food: 1000, ...overrides };
+  return { ...createInitialState(), pending: null, grain: 1000, ...overrides };
 }
 
 const withFocus = (focus: Focus, overrides: Partial<GameState> = {}): GameState =>
@@ -24,16 +24,16 @@ describe('advance', () => {
   });
 
   it('식구가 날마다 식량을 먹는다', () => {
-    const state = advance(withFocus('sword', { food: 100 }), 10);
-    expect(state.food).toBe(100 - 10 * RULES.householdFoodPerDay);
+    const state = advance(withFocus('sword', { grain: 100 }), 10);
+    expect(foodOf(state)).toBe(100 - 10 * RULES.householdFoodPerDay);
   });
 });
 
 describe('포커스', () => {
   it('밭일은 가을에 곡식을 거둔다', () => {
-    const state = advance(withFocus('field', { food: 100 }), 5);
+    const state = advance(withFocus('field', { grain: 100 }), 5);
     expect(state.standingCrop).toBe(RULES.start.standingCrop - 5 * RULES.harvestPerDay);
-    expect(state.food).toBe(100 + 5 * (RULES.harvestPerDay - RULES.householdFoodPerDay));
+    expect(foodOf(state)).toBe(100 + 5 * (RULES.harvestPerDay - RULES.householdFoodPerDay));
   });
 
   it('밭일은 파종 뒤에 씨를 뿌린 날수를 늘린다', () => {
@@ -42,11 +42,11 @@ describe('포커스', () => {
   });
 
   it('낚시는 바다가 언 동안 수확이 준다', () => {
-    const open = advance(withFocus('fishing', { food: 100, pigs: [] }), 1);
-    expect(open.food).toBe(100 + RULES.fishPerDay - RULES.householdFoodPerDay);
+    const open = advance(withFocus('fishing', { grain: 100, pigs: [] }), 1);
+    expect(foodOf(open)).toBe(100 + RULES.fishPerDay - RULES.householdFoodPerDay);
 
-    const iced = advance(withFocus('fishing', { food: 100, pigs: [], day: SEASON_DAY.midwinter }), 1);
-    expect(iced.food).toBe(100 + RULES.fishPerDayIced - RULES.householdFoodPerDay);
+    const iced = advance(withFocus('fishing', { grain: 100, pigs: [], day: SEASON_DAY.midwinter }), 1);
+    expect(foodOf(iced)).toBe(100 + RULES.fishPerDayIced - RULES.householdFoodPerDay);
   });
 
   it('돼지 치기는 가을에 돼지를 상한까지 살찌운다', () => {
@@ -60,6 +60,16 @@ describe('포커스', () => {
     expect(state.pigs).toEqual(createInitialState().pigs);
   });
 
+  it('식량은 곡식, 말린 생선, 훈제 고기의 순서로 줄어든다', () => {
+    const base = withFocus('sword', { grain: 3, fish: 2, meat: 10 });
+    const first = advance(base, 1);
+    expect([first.grain, first.fish, first.meat]).toEqual([1, 2, 10]);
+    const second = advance(first, 1);
+    expect([second.grain, second.fish, second.meat]).toEqual([0, 1, 10]);
+    const third = advance(second, 1);
+    expect([third.grain, third.fish, third.meat]).toEqual([0, 0, 9]);
+  });
+
   it('검술 연습은 무술의 경험과 몸 상태를 올린다', () => {
     const state = advance(withFocus('sword'), 9);
     expect(state.armsExperience).toBe(9);
@@ -69,13 +79,13 @@ describe('포커스', () => {
 
 describe('돼지의 먹이', () => {
   it('가을에는 먹이가 들지 않는다', () => {
-    const state = advance(withFocus('sword', { food: 100 }), 1);
-    expect(state.food).toBe(100 - RULES.householdFoodPerDay);
+    const state = advance(withFocus('sword', { grain: 100 }), 1);
+    expect(foodOf(state)).toBe(100 - RULES.householdFoodPerDay);
   });
 
   it('첫서리부터 파종까지는 한 마리마다 먹이가 든다', () => {
-    const state = advance(withFocus('sword', { food: 100, day: SEASON_DAY.firstFrost }), 1);
-    expect(state.food).toBe(100 - RULES.householdFoodPerDay - 3 * RULES.pigFeedPerDay);
+    const state = advance(withFocus('sword', { grain: 100, day: SEASON_DAY.firstFrost }), 1);
+    expect(foodOf(state)).toBe(100 - RULES.householdFoodPerDay - 3 * RULES.pigFeedPerDay);
   });
 });
 
@@ -87,7 +97,7 @@ describe('멈추는 지점', () => {
   });
 
   it('계절의 고비를 차례로 거쳐서 소집에서 끝난다', () => {
-    let state = withFocus('sword', { food: 5000 });
+    let state = withFocus('sword', { grain: 5000 });
     const kinds: string[] = [];
     while (state.pending?.kind !== 'muster') {
       state = advance({ ...state, pending: null }, 500);
@@ -118,22 +128,22 @@ describe('멈추는 지점', () => {
   });
 
   it('식량이 떨어지면 멈춘다', () => {
-    const state = advance(withFocus('sword', { food: RULES.householdFoodPerDay * 2 + 1 }), 30);
+    const state = advance(withFocus('sword', { grain: RULES.householdFoodPerDay * 2 + 1 }), 30);
     expect(state.day).toBe(3);
-    expect(state.food).toBe(0);
+    expect(foodOf(state)).toBe(0);
     expect(state.pending).toEqual({ kind: 'outOfFood' });
   });
 
   it('굶주리는 동안에는 식량이 떨어졌다고 다시 멈추지 않는다', () => {
-    const stopped = advance(withFocus('sword', { food: 1 }), 30);
+    const stopped = advance(withFocus('sword', { grain: 1 }), 30);
     const state = advance({ ...stopped, pending: null }, 5);
     expect(state.day).toBe(stopped.day + 5);
     expect(state.pending).toBeNull();
   });
 
   it('굶주림에서 벗어났다가 다시 식량이 떨어지면 또 멈춘다', () => {
-    const hungry = advance(withFocus('sword', { food: 0 }), 1);
-    const fed = advance({ ...hungry, pending: null, food: RULES.householdFoodPerDay * 2 }, 1);
+    const hungry = advance(withFocus('sword', { grain: 0 }), 1);
+    const fed = advance({ ...hungry, pending: null, grain: RULES.householdFoodPerDay * 2 }, 1);
     expect(fed.hungry).toBe(false);
     expect(advance(fed, 5).pending).toEqual({ kind: 'outOfFood' });
   });
@@ -141,7 +151,7 @@ describe('멈추는 지점', () => {
 
 describe('무술과 몸 상태', () => {
   it('혼자 하는 단련으로는 비그르까지만 오른다', () => {
-    let state = withFocus('sword', { food: 5000 });
+    let state = withFocus('sword', { grain: 5000 });
     while (state.pending?.kind !== 'muster') state = advance({ ...state, pending: null }, 500);
     expect(state.armsExperience).toBe(RULES.arms.threshold.vigr);
     expect(armsRankOf(state.armsExperience)).toBe('vigr');
@@ -164,25 +174,25 @@ describe('무술과 몸 상태', () => {
   });
 
   it('굶주리면 쇠약해지지만 익힌 무술은 줄지 않는다', () => {
-    const hungry = advance(withFocus('sword', { food: 0, armsExperience: 40, condition: 5 }), 1);
+    const hungry = advance(withFocus('sword', { grain: 0, armsExperience: 40, condition: 5 }), 1);
     expect(hungry.condition).toBe(5 - RULES.condition.hungryLossPerDay);
     expect(hungry.armsExperience).toBe(40);
     expect(hungry.hungryDays).toBe(1);
   });
 
   it('굶주린 날의 검술 연습은 경험으로 치지 않는다', () => {
-    const stopped = advance(withFocus('sword', { food: 0 }), 1);
+    const stopped = advance(withFocus('sword', { grain: 0 }), 1);
     const state = advance({ ...stopped, pending: null }, 5);
     expect(state.armsExperience).toBe(0);
     expect(state.condition).toBe(-6 * RULES.condition.hungryLossPerDay);
   });
 
   it('쇠약은 하한을 넘지 않고, 제대로 먹으면 회복한다', () => {
-    const stopped = advance(withFocus('sword', { food: 0 }), 1);
+    const stopped = advance(withFocus('sword', { grain: 0 }), 1);
     const weak = advance({ ...stopped, pending: null }, 100);
     expect(weak.condition).toBe(RULES.condition.min);
 
-    const recovering = advance({ ...weak, pending: null, food: 1000, focus: 'fishing' }, 10);
+    const recovering = advance({ ...weak, pending: null, grain: 1000, focus: 'fishing' }, 10);
     expect(recovering.condition).toBe(RULES.condition.min + 10 * RULES.condition.weakRecoveryPerDay);
   });
 });
@@ -191,7 +201,7 @@ describe('굶주림', () => {
 
   it('먹이를 못 받은 돼지는 하한까지 여윈다', () => {
     const base = withFocus('pigs', {
-      food: 0,
+      grain: 0,
       day: SEASON_DAY.firstFrost,
       pigs: [{ meat: 30 }, { meat: 10.5 }],
     });

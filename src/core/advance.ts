@@ -4,7 +4,7 @@
 import { SEASON_DAY, seasonOf } from './calendar';
 import { gainArmsExperience } from './arms';
 import { RULES } from './rules';
-import { canFocus, type Decision, type GameState } from './state';
+import { canFocus, foodOf, type Decision, type GameState } from './state';
 
 /**
  * 최대 days일을 진행한 상태를 돌려준다.
@@ -46,7 +46,7 @@ function work(state: GameState): GameState {
         return {
           ...state,
           standingCrop: state.standingCrop - harvested,
-          food: state.food + harvested,
+          grain: state.grain + harvested,
         };
       }
       if (season === 'sowing') return { ...state, sownDays: state.sownDays + 1 };
@@ -54,7 +54,7 @@ function work(state: GameState): GameState {
     }
     case 'fishing': {
       const caught = season === 'midwinter' ? RULES.fishPerDayIced : RULES.fishPerDay;
-      return { ...state, food: state.food + caught };
+      return { ...state, fish: state.fish + caught };
     }
     case 'pigs': {
       if (state.pigs.length === 0) return state;
@@ -75,7 +75,7 @@ function work(state: GameState): GameState {
 /** 식구와 돼지가 하루치를 먹는다. 모자라면 굶주린다. */
 function eat(state: GameState): GameState {
   const need = RULES.householdFoodPerDay + pigFeed(state);
-  if (state.food >= need) return { ...state, food: state.food - need, hungry: false };
+  if (foodOf(state) >= need) return { ...consume(state, need), hungry: false };
 
   // 있는 것은 사람이 먼저 먹고, 돼지는 굶는다.
   const pigs = pigsNeedFeed(state.day)
@@ -85,10 +85,25 @@ function eat(state: GameState): GameState {
     : state.pigs;
   return {
     ...state,
-    food: 0,
+    grain: 0,
+    fish: 0,
+    meat: 0,
     pigs,
     hungry: true,
     hungryDays: state.hungryDays + 1,
+  };
+}
+
+/** 식량을 곡식, 말린 생선, 훈제 고기의 순서로 줄인다. */
+function consume(state: GameState, amount: number): GameState {
+  const grain = Math.min(state.grain, amount);
+  const fish = Math.min(state.fish, amount - grain);
+  const meat = amount - grain - fish;
+  return {
+    ...state,
+    grain: state.grain - grain,
+    fish: state.fish - fish,
+    meat: state.meat - meat,
   };
 }
 
