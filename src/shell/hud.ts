@@ -1,11 +1,11 @@
 // 날짜와 수치의 표시, 시간이 멈췄을 때의 선택 창. 캔버스 위에 겹친 HTML 요소로 만든다 (DP-7).
 
 import { armsRankOf, type ArmsRank } from '../core/arms';
-import { dateOf, seasonOf, type Season } from '../core/calendar';
+import { SEASON_DAY, dateOf, seasonOf, type Season } from '../core/calendar';
 import type { Command } from '../core/command';
 import { RULES } from '../core/rules';
 import { canFocus, foodOf, type Decision, type Focus, type GameState } from '../core/state';
-import type { Insets } from './iso';
+import { PLAYER_SPEEDS } from './clock';
 
 /** 포커스를 걸었을 때 보여 주는 문장. */
 export const FOCUS_DOING: Record<Focus, string> = {
@@ -48,6 +48,33 @@ function conditionLabel(condition: number): string {
   return '날이 섬';
 }
 
+/** 식량이 식구의 며칠 치인지 적는다. 곡식과 생선, 고기는 어느 것이든 같은 양이 같은 값어치다. */
+function daysOfFood(amount: number): string {
+  return `${Math.floor(amount / RULES.householdFoodPerDay)}일 치`;
+}
+
+/** 지금 그 일을 하면 하루에 무엇을 얻는지 적는다. */
+export function focusEffect(state: GameState, focus: Focus): string {
+  const season = seasonOf(state.day);
+  const eats = `식구는 하루에 ${RULES.householdFoodPerDay}를 먹는다.`;
+  switch (focus) {
+    case 'field':
+      return season === 'autumn'
+        ? `하루에 곡식 +${RULES.harvestPerDay}. ${eats}`
+        : '씨를 뿌린 날수만큼 레이드에서 돌아온 뒤의 수확이 는다.';
+    case 'fishing': {
+      const caught = season === 'midwinter' ? RULES.fishPerDayIced : RULES.fishPerDay;
+      return `하루에 생선 +${caught}. ${eats}`;
+    }
+    case 'pigs':
+      return season === 'autumn'
+        ? `돼지 한 마리의 고기가 하루에 +${RULES.fattenPerDay} (최대 ${RULES.pigMeatMax}).`
+        : '돌본 날수만큼 봄에 태어나는 새끼가 는다.';
+    case 'sword':
+      return '무술 경험과 몸 상태가 하루에 +1. 굶주린 날에는 경험이 쌓이지 않는다.';
+  }
+}
+
 /** 지금 그 포커스를 걸 수 없는 이유. 걸 수 있으면 null이다. */
 export function focusBlockedReason(state: GameState, focus: Focus): string | null {
   if (state.pending?.kind === 'muster') return '소집되었다. 이제 떠나야 한다.';
@@ -81,8 +108,7 @@ function panelText(state: GameState, decision: Decision): PanelText {
       return {
         title: '첫서리가 내렸다',
         body: [
-          '이제부터 봄까지 돼지에게 먹이를 줘야 한다. 한 마리가 하루에 식량 0.5를 먹는다.',
-          '잡으면 훈제 고기가 되고, 남기면 봄에 새끼를 낳는다.',
+          `봄까지 ${SEASON_DAY.sowing - SEASON_DAY.firstFrost}일 동안 돼지 한 마리가 하루에 식량 ${RULES.pigFeedPerDay}를 먹는다. 잡으면 훈제 고기가 되고, 남기면 봄에 새끼를 낳는다.`,
         ],
       };
     case 'midwinter':
@@ -123,14 +149,15 @@ export interface HudHandlers {
   /** 명령을 차례로 적용한다. */
   readonly onCommands: (commands: readonly Command[]) => void;
   readonly onRestart: () => void;
-  /** 아래는 개발용 기능이다. */
+  /** 기본 속도에 대한 배속을 바꾼다. */
   readonly onSpeed: (speed: number) => void;
+  /** 개발용 기능이다. */
   readonly onSkip: (days: number) => void;
 }
 
 export interface Hud {
-  /** 상태에 맞게 고치고, 글자와 선택 창이 차지하는 높이를 돌려준다. */
-  update(state: GameState): Insets;
+  /** 상태에 맞게 고친다. */
+  update(state: GameState): void;
   /** 잠깐 보였다가 사라지는 알림을 띄운다. */
   toast(text: string): void;
 }
@@ -157,19 +184,30 @@ function button(label: string, onClick: () => void, disabled = false): HTMLButto
 export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean): Hud {
   const top = element('div', 'hud-top');
   const dateLine = element('div', 'hud-date');
+  const workLine = element('div', 'hud-line');
+  const foodLine = element('div', 'hud-line');
   const storeLine = element('div', 'hud-line');
   const bodyLine = element('div', 'hud-line');
-  top.append(dateLine, storeLine, bodyLine);
+  top.append(dateLine, workLine, foodLine, storeLine, bodyLine);
+
+  let speedIndex = 0;
+  const speedButton = button(`속도 ×${PLAYER_SPEEDS[0]}`, () => {
+    speedIndex = (speedIndex + 1) % PLAYER_SPEEDS.length;
+    const speed = PLAYER_SPEEDS[speedIndex]!;
+    speedButton.textContent = `속도 ×${speed}`;
+    handlers.onSpeed(speed);
+  });
+  speedButton.classList.add('hud-speed');
 
   const toastBox = element('div', 'hud-toast');
   const bottom = element('div', 'hud-bottom');
   const panel = element('div', 'hud-panel');
   bottom.append(panel);
-  root.append(top, toastBox, bottom);
+  root.append(top, speedButton, toastBox, bottom);
 
   if (dev) {
     const bar = element('div', 'hud-dev');
-    for (const speed of [1, 10, 60]) bar.append(button(`×${speed}`, () => handlers.onSpeed(speed)));
+    for (const speed of [20, 200]) bar.append(button(`×${speed}`, () => handlers.onSpeed(speed)));
     bar.append(button('+1일', () => handlers.onSkip(1)));
     bar.append(button('+10일', () => handlers.onSkip(10)));
     bar.append(button('초기화', () => handlers.onRestart()));
@@ -178,6 +216,8 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
 
   /** 첫서리 때 잡기로 고른 돼지의 수. */
   let slaughterCount = 0;
+  /** 선택 창을 접어서 가려진 장면을 볼 수 있게 한다. */
+  let folded = false;
   let panelKey = '';
   let toastTimer: number | undefined;
 
@@ -188,7 +228,15 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
     if (decision === null) return;
 
     const text = panelText(state, decision);
-    panel.append(element('div', 'hud-title', text.title));
+    const head = element('div', 'hud-head');
+    const fold = button(folded ? '펼치기' : '접기', () => {
+      folded = !folded;
+      drawPanel(state);
+    });
+    fold.classList.add('hud-fold');
+    head.append(element('div', 'hud-title', text.title), fold);
+    panel.append(head);
+    if (folded) return;
     for (const paragraph of text.body) panel.append(element('p', 'hud-text', paragraph));
 
     const actions = element('div', 'hud-actions');
@@ -203,25 +251,34 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
       const count = Math.min(slaughterCount, state.pigs.length);
       const byMeat = [...state.pigs].sort((a, b) => b.meat - a.meat);
       const meat = byMeat.slice(0, count).reduce((sum, pig) => sum + pig.meat, 0);
+      const kept = state.pigs.length - count;
+      const feed = kept * RULES.pigFeedPerDay * (SEASON_DAY.sowing - SEASON_DAY.firstFrost);
       const stepper = element('div', 'hud-stepper');
       stepper.append(
         button('−', () => {
           slaughterCount = Math.max(0, count - 1);
           drawPanel(state);
         }, count === 0),
-        element('span', 'hud-count', `${count}마리를 잡는다 (고기 +${meat})`),
+        element('span', 'hud-count', `${count}마리를 잡는다`),
         button('+', () => {
           slaughterCount = Math.min(state.pigs.length, count + 1);
           drawPanel(state);
         }, count === state.pigs.length),
       );
       panel.append(stepper);
+      panel.append(
+        element(
+          'p',
+          'hud-text',
+          `고기 +${Math.floor(meat)} (${daysOfFood(meat)}), 남긴 ${kept}마리의 겨울 먹이 −${Math.ceil(feed)} (${daysOfFood(feed)}).`,
+        ),
+      );
     }
 
     if (decision.kind === 'outOfFood' && state.pigs.length > 0) {
       const fattest = Math.max(...state.pigs.map((pig) => pig.meat));
       actions.append(
-        button(`돼지 한 마리를 잡는다 (고기 +${fattest})`, () =>
+        button(`돼지 한 마리를 잡는다 (고기 +${Math.floor(fattest)}, ${daysOfFood(fattest)})`, () =>
           handlers.onCommands([{ type: 'slaughter', count: 1 }]),
         ),
       );
@@ -236,7 +293,7 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
         'p',
         'hud-hint',
         ready
-          ? `${FOCUS_DOING[state.focus!]} 다른 일을 하려면 장면에서 그 곳을 누른다.`
+          ? `${FOCUS_DOING[state.focus!]} ${focusEffect(state, state.focus!)}`
           : '밭, 덕장, 돼지우리, 말뚝 중에서 할 일을 눌러서 고른다.',
       ),
     );
@@ -264,26 +321,26 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
       const date = dateOf(state.day);
       const working = state.focus ? `${FOCUS_LABEL[state.focus]} 중` : '할 일 없음';
       dateLine.textContent = `${date.year}년 ${date.month}월 ${date.dayOfMonth}일 · ${SEASON_LABEL[seasonOf(state.day)]} · ${working}`;
-      storeLine.textContent = `곡식 ${Math.floor(state.grain)} · 생선 ${Math.floor(state.fish)} · 고기 ${Math.floor(state.meat)} · 돼지 ${state.pigs.length}마리`;
+      const food = foodOf(state);
+      const toMuster = Math.max(0, SEASON_DAY.muster - state.day);
+      workLine.textContent = `소집까지 ${toMuster}일 · 몸 상태 ${conditionLabel(state.condition)}${state.hungry ? ' · 굶주림' : ''}`;
+      foodLine.textContent = `식량 ${Math.floor(food)} (${daysOfFood(food)}) · 돼지 ${state.pigs.length}마리`;
+      storeLine.textContent = `곡식 ${Math.floor(state.grain)} · 생선 ${Math.floor(state.fish)} · 고기 ${Math.floor(state.meat)}`;
       const toNext = RULES.arms.threshold.vigr - state.armsExperience;
       const progress = toNext > 0 ? ` (비그르까지 ${toNext}일)` : '';
-      bodyLine.textContent = `무술 ${RANK_LABEL[armsRankOf(state.armsExperience)]}${progress} · 몸 상태 ${conditionLabel(state.condition)}${state.hungry ? ' · 굶주림' : ''}`;
+      bodyLine.textContent = `무술 ${RANK_LABEL[armsRankOf(state.armsExperience)]}${progress}`;
 
       // 선택 창은 내용이 바뀔 때에만 다시 만든다. 그래야 누르는 도중에 버튼이 사라지지 않는다.
       const kind = state.pending?.kind ?? 'none';
-      if (!panelKey.startsWith(`${kind}|`)) slaughterCount = 0;
+      if (!panelKey.startsWith(`${kind}|`)) {
+        slaughterCount = 0;
+        folded = false;
+      }
       const key = `${kind}|${state.day}|${state.focus}|${state.pigs.length}`;
       if (key !== panelKey) {
         panelKey = key;
         drawPanel(state);
       }
-
-      const height = root.clientHeight;
-      const bottomTop = bottom.getBoundingClientRect().top;
-      return {
-        top: top.getBoundingClientRect().bottom,
-        bottom: Math.max(0, height - bottomTop),
-      };
     },
 
     toast(text) {

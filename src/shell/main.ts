@@ -4,10 +4,10 @@ import { applyCommand, type Command } from '../core/command';
 import { LAYOUT } from '../core/layout';
 import { createInitialState, type GameState } from '../core/state';
 import { watchCanvas, type Surface } from './canvas';
-import { tick, withSpeed, type Clock } from './clock';
-import { FOCUS_DOING, createHud, focusBlockedReason } from './hud';
+import { MS_PER_DAY, tick, withSpeed, type Clock } from './clock';
+import { FOCUS_DOING, createHud, focusBlockedReason, focusEffect } from './hud';
 import { watchTaps } from './input';
-import { fitView, type Insets, type View } from './iso';
+import { fitView, gridToScreen, type View } from './iso';
 import { createLoop } from './loop';
 import { focusAt, pick, render } from './render';
 import { clearSave, loadSave, storeSave } from './storage';
@@ -24,9 +24,11 @@ const saved = loadSave();
 let state: GameState = saved?.state ?? createInitialState();
 let clock: Clock = { anchorMs: saved?.savedAt ?? Date.now(), speed: 1 };
 
+/** 가로 화면에서 땅의 왼쪽 끝과 화면 사이에 남기는 여백. */
+const LEFT_MARGIN = 20;
+
 let surface: Surface | null = null;
 let view: View | null = null;
-let insets: Insets = { top: 0, bottom: 0 };
 
 const loop = createLoop(() => {
   if (surface && view) render(surface, view, state);
@@ -47,26 +49,26 @@ const hud = createHud(
     },
     onSkip: (days) => {
       // 시계를 과거로 당겨서, 다음 진행 때 그만큼의 날이 지나게 한다.
-      clock = { ...clock, anchorMs: clock.anchorMs - (days * 10_000) / clock.speed };
+      clock = { ...clock, anchorMs: clock.anchorMs - (days * MS_PER_DAY) / clock.speed };
       advanceClock();
     },
   },
   dev,
 );
 
-/** 화면의 크기나 글자가 차지하는 높이가 바뀌면 땅의 위치를 다시 정한다. */
+/** 화면의 크기가 바뀌면 땅의 위치를 다시 정한다. 글자와 선택 창은 장면 위에 겹치므로 자리를 비워 두지 않는다. */
 function layout(): void {
   if (!surface) return;
-  view = fitView(LAYOUT.cols, LAYOUT.rows, surface.width, surface.height, insets);
+  const fitted = fitView(LAYOUT.cols, LAYOUT.rows, surface.width, surface.height);
+  // 가로 화면에서는 땅을 왼쪽에 붙여서, 오른쪽에 겹치는 선택 창이 장면을 덜 가리게 한다.
+  const left = gridToScreen(fitted, 0, LAYOUT.rows).x;
+  const shift = surface.width > surface.height ? Math.max(0, left - LEFT_MARGIN) : 0;
+  view = { ...fitted, originX: fitted.originX - shift };
   loop.invalidate();
 }
 
 function refresh(): void {
-  const next = hud.update(state);
-  if (next.top !== insets.top || next.bottom !== insets.bottom) {
-    insets = next;
-    layout();
-  }
+  hud.update(state);
   loop.invalidate();
 }
 
@@ -95,7 +97,7 @@ function advanceClock(): void {
   const ticked = tick(state, clock, Date.now());
   clock = ticked.clock;
   // 한꺼번에 여러 날이 지났으면 꺼 둔 동안 지난 것이므로 알려 준다.
-  if (ticked.days >= 3 && clock.speed === 1) hud.toast(`자리를 비운 동안 ${ticked.days}일이 지났다.`);
+  if (ticked.days >= 5 && clock.speed <= 3) hud.toast(`자리를 비운 동안 ${ticked.days}일이 지났다.`);
   commit(ticked.state);
 }
 
@@ -119,7 +121,7 @@ watchTaps(canvas, (x, y) => {
     hud.toast(blocked);
     return;
   }
-  if (state.focus !== focus) hud.toast(FOCUS_DOING[focus]);
+  hud.toast(`${FOCUS_DOING[focus]} ${focusEffect(state, focus)}`);
   apply([{ type: 'setFocus', focus }]);
 });
 

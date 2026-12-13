@@ -3,13 +3,16 @@
 import { advance } from '../core/advance';
 import type { GameState } from '../core/state';
 
-/** 게임의 하루에 해당하는 실제 시간. 한 해가 실제 약 한 시간이다 (FR-3). */
-export const MS_PER_DAY = 10_000;
+/** 게임의 하루에 해당하는 실제 시간. 한 해가 실제 약 18분이다 (FR-3). */
+export const MS_PER_DAY = 3_000;
+
+/** 플레이어가 고를 수 있는 배속. */
+export const PLAYER_SPEEDS: readonly number[] = [1, 3];
 
 export interface Clock {
   /** 지금의 게임 날짜가 시작된 실제 시각(1970년부터 센 밀리초). */
   readonly anchorMs: number;
-  /** 배속. 1이 실제 속도이고, 개발할 때에만 바꾼다. */
+  /** 배속. 1이 기본 속도다. */
   readonly speed: number;
 }
 
