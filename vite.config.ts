@@ -8,7 +8,8 @@ export default defineConfig({
   base: '/landnam/',
   define: {
     // 화면 구석에 적어서, 지금 보고 있는 것이 새로 배포한 판인지 알 수 있게 한다.
-    __BUILD__: JSON.stringify((env['GITHUB_SHA'] ?? 'dev').slice(0, 7)),
+    // CI가 BUILD_ID에 릴리스의 이름과 같은 판 이름을 넣어 준다.
+    __BUILD__: JSON.stringify(env['BUILD_ID'] ?? 'dev'),
   },
   test: {
     include: ['src/**/*.test.ts'],

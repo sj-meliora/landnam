@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 웹으로 만든 게임을 담아서 폰에 설치하는 껍데기 (DP-9). 인터넷 권한이 없으므로 밖으로 나가는 통신은 없다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.sjmeliora.landnam">
+    <application
+        android:label="Landnám"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
