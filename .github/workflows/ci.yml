@@ -67,6 +67,31 @@ jobs:
             | grep '^build-' | sort -t- -k2 -n -r | tail -n +11 \
             | xargs -r -n1 gh release delete --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
 
+  smoke:
+    needs: app
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p landnam.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: |
+            adb install landnam.apk
+            adb shell am start -W -n io.github.sjmeliora.landnam/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > s.png
+            convert s.png -resize 800x -quality 55 s.jpg
+            echo SHOT_BEGIN; base64 -w0 s.jpg; echo; echo SHOT_END
+            adb logcat -d | grep -i "chromium\|landnam\|AndroidRuntime" | tail -60
+
   # main에 병합되면 GitHub Pages에 배포한다 (DP-3).
   deploy:
     if: github.event_name == 'push'
