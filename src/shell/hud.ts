@@ -151,6 +151,8 @@ export interface HudHandlers {
   readonly onRestart: () => void;
   /** 기본 속도에 대한 배속을 바꾼다. */
   readonly onSpeed: (speed: number) => void;
+  /** 배경 소리를 켜거나 끈다. 켜졌는지를 돌려준다. */
+  readonly onSound: () => boolean;
   /** 개발용 기능이다. */
   readonly onSkip: (days: number) => void;
 }
@@ -160,6 +162,8 @@ export interface Hud {
   update(state: GameState): void;
   /** 잠깐 보였다가 사라지는 알림을 띄운다. */
   toast(text: string): void;
+  /** 그림을 불러오는 정도(0~1)를 보여 준다. null이면 다 불러온 것이다. */
+  loading(done: number | null): void;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -198,12 +202,18 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
     handlers.onSpeed(speed);
   });
   speedButton.classList.add('hud-speed');
+  const soundButton = button('소리 끔', () => {
+    soundButton.textContent = handlers.onSound() ? '소리 켬' : '소리 끔';
+  });
+  soundButton.classList.add('hud-sound');
 
   const toastBox = element('div', 'hud-toast');
   const bottom = element('div', 'hud-bottom');
   const panel = element('div', 'hud-panel');
   bottom.append(panel);
-  root.append(top, speedButton, toastBox, bottom);
+  const loadingBox = element('div', 'hud-loading', '농장으로 가는 중…');
+  const buildTag = element('div', 'hud-build', __BUILD__);
+  root.append(top, speedButton, soundButton, toastBox, bottom, loadingBox, buildTag);
 
   if (dev) {
     const bar = element('div', 'hud-dev');
@@ -341,6 +351,11 @@ export function createHud(root: HTMLElement, handlers: HudHandlers, dev: boolean
         panelKey = key;
         drawPanel(state);
       }
+    },
+
+    loading(done) {
+      loadingBox.hidden = done === null;
+      if (done !== null) loadingBox.textContent = `농장으로 가는 중… ${Math.round(done * 100)}%`;
     },
 
     toast(text) {
